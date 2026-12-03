@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
-import pavilionImg from '../../assets/energy-pavilion.jpg';
+import { Activity, Layers, Pause, Play, TrendingUp } from 'lucide-react';
+import hardwareHeroImg from '../../assets/minsakthi-hardware-hero.jpg';
 import { getEffectiveReducedMotion } from '../../motion';
 import type { MeasuredRect, SilkHeroLayoutMetrics } from './silkTexture';
 
@@ -18,6 +18,7 @@ function measurePart(sheetRect: DOMRect, root: HTMLElement, part: string): Measu
   const cs = window.getComputedStyle(el);
   const parsedFontSize = parseFloat(cs.fontSize);
   const parsedLineHeight = parseFloat(cs.lineHeight);
+  const parsedLetterSpacing = parseFloat(cs.letterSpacing);
   return {
     x: rect.left - sheetRect.left,
     y: rect.top - sheetRect.top,
@@ -25,6 +26,7 @@ function measurePart(sheetRect: DOMRect, root: HTMLElement, part: string): Measu
     height: rect.height,
     fontSize: Number.isFinite(parsedFontSize) ? parsedFontSize : undefined,
     lineHeight: Number.isFinite(parsedLineHeight) ? parsedLineHeight : undefined,
+    letterSpacing: Number.isFinite(parsedLetterSpacing) ? parsedLetterSpacing : undefined,
   };
 }
 
@@ -82,11 +84,10 @@ export const SilkHeroStage: React.FC<SilkHeroStageProps> = ({ onOpenAuth }) => {
       subtitle: measurePart(sheetRect, sheetEl, 'subtitle'),
       ctaExplore: measurePart(sheetRect, sheetEl, 'cta-explore'),
       ctaSignIn: measurePart(sheetRect, sheetEl, 'cta-signin'),
-      swatches: measurePart(sheetRect, sheetEl, 'swatches'),
-      swatchCaptionTitle: measurePart(sheetRect, sheetEl, 'swatch-title'),
-      swatchCaptionSub: measurePart(sheetRect, sheetEl, 'swatch-sub'),
+      cap1: measurePart(sheetRect, sheetEl, 'cap-1'),
+      cap2: measurePart(sheetRect, sheetEl, 'cap-2'),
+      cap3: measurePart(sheetRect, sheetEl, 'cap-3'),
       arch: measurePart(sheetRect, sheetEl, 'arch'),
-      archSeal: measurePart(sheetRect, sheetEl, 'arch-seal'),
     };
   }, []);
 
@@ -124,7 +125,7 @@ export const SilkHeroStage: React.FC<SilkHeroStageProps> = ({ onOpenAuth }) => {
           <LazySilkHeroCanvas
             stageRef={stageRef}
             sheetRef={sheetRef}
-            pavilionImgSrc={pavilionImg}
+            pavilionImgSrc={hardwareHeroImg}
             hoveredControlId={hoveredControlId}
             isPaused={isPaused}
             isDragging={isDragging}
@@ -173,7 +174,7 @@ export const SilkHeroStage: React.FC<SilkHeroStageProps> = ({ onOpenAuth }) => {
               MIN-SAKTHI
             </span>
             <span className="silk-brand-sub" data-silk-part="brand-sub">
-              ENERGY INTELLIGENCE V2
+              BY ISWIFTPRO ELECTRONICS
             </span>
           </a>
 
@@ -200,20 +201,20 @@ export const SilkHeroStage: React.FC<SilkHeroStageProps> = ({ onOpenAuth }) => {
           {/* Left Editorial Column */}
           <div className="silk-hero-copy">
             <div className="silk-eyebrow" data-silk-part="eyebrow">
-              ENERGY INTELLIGENCE · V2
+              INTELLIGENT ENERGY MANAGEMENT
             </div>
 
             <h1 className="silk-headline">
               <span className="silk-headline-line" data-silk-part="headline-1">
-                Energy,
+                Every watt counts.
               </span>
               <span className="silk-headline-italic" data-silk-part="headline-2">
-                reimagined.
+                Make it smarter.
               </span>
             </h1>
 
             <p className="silk-subtitle" data-silk-part="subtitle">
-              Intelligent energy monitoring for a more efficient, connected and sustainable world.
+              Monitor, understand and optimize your electricity consumption with real-time energy intelligence built for modern businesses.
             </p>
 
             <div className="silk-cta-row">
@@ -238,37 +239,37 @@ export const SilkHeroStage: React.FC<SilkHeroStageProps> = ({ onOpenAuth }) => {
               </button>
             </div>
 
-            <div className="silk-telemetry-meta">
-              <div className="silk-swatches" data-silk-part="swatches" aria-hidden="true">
-                <span className="silk-swatch silk-swatch-cream is-active" />
-                <span className="silk-swatch silk-swatch-rose" />
-                <span className="silk-swatch silk-swatch-burgundy" />
-                <span className="silk-swatch silk-swatch-olive" />
-              </div>
-              <div className="silk-swatch-caption">
-                <div className="silk-swatch-title" data-silk-part="swatch-title">
-                  5-Channel Edge Ingestion
-                </div>
-                <div className="silk-swatch-sub" data-silk-part="swatch-sub">
-                  ESP32 · Sub-second · Civil Sync
-                </div>
-              </div>
-            </div>
+            <ul className="silk-capability-list" aria-label="Core Platform Capabilities">
+              <li className="silk-capability-item" data-silk-part="cap-1">
+                <span className="silk-capability-icon silk-cap-olive" aria-hidden="true">
+                  <Activity className="w-3.5 h-3.5" />
+                </span>
+                <span>Real-time monitoring</span>
+              </li>
+              <li className="silk-capability-item" data-silk-part="cap-2">
+                <span className="silk-capability-icon silk-cap-burgundy" aria-hidden="true">
+                  <Layers className="w-3.5 h-3.5" />
+                </span>
+                <span>Five-channel telemetry</span>
+              </li>
+              <li className="silk-capability-item" data-silk-part="cap-3">
+                <span className="silk-capability-icon silk-cap-espresso" aria-hidden="true">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                </span>
+                <span>Intelligent energy analytics</span>
+              </li>
+            </ul>
           </div>
 
-          {/* Right Arched Architectural Composition */}
+          {/* Right Arched Energy Technology Composition */}
           <div className="silk-arch-column">
             <div className="silk-arch-wrap">
               <div className="silk-arch-frame" data-silk-part="arch">
                 <img
-                  src={pavilionImg}
-                  alt="Sunlit sustainable glass and travertine architectural pavilion with dark-bronze solar louvers and olive trees"
+                  src={hardwareHeroImg}
+                  alt="MIN-SAKTHI Energy Intelligence V2 5-channel edge hardware node with live power and multi-channel telemetry flow"
                   className="silk-arch-image"
                 />
-              </div>
-              <div className="silk-arch-seal" data-silk-part="arch-seal" aria-hidden="true">
-                <span className="silk-arch-seal-script">Live</span>
-                <span className="silk-arch-seal-label">EDGE OS</span>
               </div>
             </div>
           </div>

@@ -7,6 +7,7 @@ export interface MeasuredRect {
   height: number;
   fontSize?: number;
   lineHeight?: number;
+  letterSpacing?: number;
 }
 
 export interface SilkHeroLayoutMetrics {
@@ -25,11 +26,10 @@ export interface SilkHeroLayoutMetrics {
   subtitle?: MeasuredRect;
   ctaExplore?: MeasuredRect;
   ctaSignIn?: MeasuredRect;
-  swatches?: MeasuredRect;
-  swatchCaptionTitle?: MeasuredRect;
-  swatchCaptionSub?: MeasuredRect;
+  cap1?: MeasuredRect;
+  cap2?: MeasuredRect;
+  cap3?: MeasuredRect;
   arch?: MeasuredRect;
-  archSeal?: MeasuredRect;
 }
 
 const SERIF_FONT = '"Playfair Display", Georgia, "Times New Roman", serif';
@@ -130,10 +130,77 @@ function drawCoverImage(
     sx = (img.naturalWidth - sw) * 0.5;
   } else {
     sh = img.naturalWidth / boxRatio;
-    sy = (img.naturalHeight - sh) * 0.42;
+    sy = (img.naturalHeight - sh) * 0.5;
   }
 
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  // Slight 3.5% inner crop so pre-baked pale arch corners blend cleanly with clip path
+  const zoomMarginX = sw * 0.035;
+  const zoomMarginY = sh * 0.035;
+  ctx.drawImage(
+    img,
+    sx + zoomMarginX,
+    sy + zoomMarginY,
+    sw - zoomMarginX * 2,
+    sh - zoomMarginY * 2,
+    x,
+    y,
+    w,
+    h
+  );
+}
+
+function drawCapabilityIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: 'pulse' | 'layers' | 'trend',
+  cx: number,
+  cy: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.45;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (kind === 'pulse') {
+    ctx.beginPath();
+    ctx.moveTo(cx - 5.5, cy);
+    ctx.lineTo(cx - 2.8, cy);
+    ctx.lineTo(cx - 1.1, cy - 4);
+    ctx.lineTo(cx + 1.1, cy + 4);
+    ctx.lineTo(cx + 2.8, cy);
+    ctx.lineTo(cx + 5.5, cy);
+    ctx.stroke();
+  } else if (kind === 'layers') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 4.5);
+    ctx.lineTo(cx + 5, cy - 1.8);
+    ctx.lineTo(cx, cy + 0.8);
+    ctx.lineTo(cx - 5, cy - 1.8);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, cy + 1.4);
+    ctx.lineTo(cx, cy + 4);
+    ctx.lineTo(cx + 5, cy + 1.4);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(cx - 5.2, cy + 3.2);
+    ctx.lineTo(cx - 1.6, cy - 0.5);
+    ctx.lineTo(cx + 0.8, cy + 1.6);
+    ctx.lineTo(cx + 5.2, cy - 3.2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx + 2.2, cy - 3.2);
+    ctx.lineTo(cx + 5.2, cy - 3.2);
+    ctx.lineTo(cx + 5.2, cy - 0.2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 /**
@@ -143,7 +210,7 @@ function drawCoverImage(
 export function paintSilkHeroTexture(
   canvas: HTMLCanvasElement,
   metrics: SilkHeroLayoutMetrics,
-  pavilionImg: HTMLImageElement | null,
+  heroImg: HTMLImageElement | null,
   hoveredId: string | null
 ): void {
   const { containerWidth, containerHeight } = metrics;
@@ -164,30 +231,44 @@ export function paintSilkHeroTexture(
   ctx.save();
   ctx.scale(scale, scale);
 
-  // 1. Base silk-cream fabric gradient (#F7EDE6 -> #F5E8DF -> #EEDDD2)
+  // 1. Luminous Warm Ivory Silk Base (#FFF8F1 -> #FFF4E9 -> #F7E2D8)
   const bgGrad = ctx.createLinearGradient(0, 0, containerWidth, containerHeight);
-  bgGrad.addColorStop(0, '#F8EFE8');
-  bgGrad.addColorStop(0.52, '#F5E8DF');
-  bgGrad.addColorStop(1, '#EEDBD0');
+  bgGrad.addColorStop(0, '#FFF9F2');
+  bgGrad.addColorStop(0.55, '#FFF4E9');
+  bgGrad.addColorStop(1, '#F8E3D9');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, containerWidth, containerHeight);
 
-  // Soft warm studio radial lift on left editorial zone
+  // Warm studio pearl highlight on upper-left editorial field
   const glowGrad = ctx.createRadialGradient(
-    containerWidth * 0.24,
-    containerHeight * 0.36,
-    20,
-    containerWidth * 0.24,
-    containerHeight * 0.36,
-    containerWidth * 0.65
+    containerWidth * 0.22,
+    containerHeight * 0.34,
+    24,
+    containerWidth * 0.22,
+    containerHeight * 0.34,
+    containerWidth * 0.62
   );
-  glowGrad.addColorStop(0, 'rgba(255, 252, 249, 0.55)');
-  glowGrad.addColorStop(1, 'rgba(245, 232, 223, 0)');
+  glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+  glowGrad.addColorStop(1, 'rgba(255, 244, 233, 0)');
   ctx.fillStyle = glowGrad;
   ctx.fillRect(0, 0, containerWidth, containerHeight);
 
-  // Ultra-subtle silk thread micro-striation
-  ctx.strokeStyle = 'rgba(97, 44, 59, 0.018)';
+  // Delicate silk-rose warmth near lower-right arch border
+  const roseGlow = ctx.createRadialGradient(
+    containerWidth * 0.85,
+    containerHeight * 0.82,
+    10,
+    containerWidth * 0.85,
+    containerHeight * 0.82,
+    containerWidth * 0.45
+  );
+  roseGlow.addColorStop(0, 'rgba(232, 183, 177, 0.22)');
+  roseGlow.addColorStop(1, 'rgba(232, 183, 177, 0)');
+  ctx.fillStyle = roseGlow;
+  ctx.fillRect(0, 0, containerWidth, containerHeight);
+
+  // Ultra-subtle woven silk horizontal sheen
+  ctx.strokeStyle = 'rgba(128, 29, 56, 0.015)';
   ctx.lineWidth = 1;
   for (let y = 12; y < containerHeight; y += 6) {
     ctx.beginPath();
@@ -198,11 +279,11 @@ export function paintSilkHeroTexture(
 
   // 2. Top Navigation Bar
   if (metrics.navbar) {
-    ctx.strokeStyle = 'rgba(48, 37, 34, 0.1)';
+    ctx.strokeStyle = 'rgba(36, 26, 27, 0.1)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(32, metrics.navbar.y + metrics.navbar.height);
-    ctx.lineTo(containerWidth - 32, metrics.navbar.y + metrics.navbar.height);
+    ctx.moveTo(48, metrics.navbar.y + metrics.navbar.height);
+    ctx.lineTo(containerWidth - 48, metrics.navbar.y + metrics.navbar.height);
     ctx.stroke();
   }
 
@@ -212,11 +293,11 @@ export function paintSilkHeroTexture(
     if (!rect || rect.width <= 0) return;
     const isHover = hoveredId === id;
     ctx.font = `500 ${rect.fontSize ?? 13}px ${SANS_FONT}`;
-    ctx.fillStyle = isHover ? '#612C3B' : '#4C3D39';
+    ctx.fillStyle = isHover ? '#801D38' : '#4C393B';
     ctx.textAlign = 'left';
     ctx.fillText(label, rect.x, rect.y + rect.height * 0.5);
     if (isHover) {
-      ctx.strokeStyle = '#612C3B';
+      ctx.strokeStyle = '#801D38';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(rect.x, rect.y + rect.height - 2);
@@ -229,42 +310,48 @@ export function paintSilkHeroTexture(
   drawNavLink(metrics.navPreview, 'Preview', 'nav-preview');
 
   if (metrics.brandTitle) {
-    ctx.font = `500 ${metrics.brandTitle.fontSize ?? 18}px ${SERIF_FONT}`;
-    ctx.fillStyle = '#302522';
+    const r = metrics.brandTitle;
+    ctx.font = `600 ${r.fontSize ?? 18}px ${SERIF_FONT}`;
+    ctx.fillStyle = '#241A1B';
     ctx.textAlign = 'left';
+    const align = containerWidth <= 768 ? 'left' : 'center';
+    const anchorX = align === 'left' ? r.x : r.x + r.width * 0.5;
     drawTrackedText(
       ctx,
       'MIN-SAKTHI',
-      metrics.brandTitle.x + metrics.brandTitle.width * 0.5,
-      metrics.brandTitle.y + metrics.brandTitle.height * 0.5,
-      5.5,
-      'center'
+      anchorX,
+      r.y + r.height * 0.5,
+      r.letterSpacing ?? 4.6,
+      align
     );
   }
 
   if (metrics.brandSub) {
-    ctx.font = `600 ${metrics.brandSub.fontSize ?? 9}px ${SANS_FONT}`;
-    ctx.fillStyle = '#805A5E';
+    const r = metrics.brandSub;
+    ctx.font = `600 ${r.fontSize ?? 8.5}px ${SANS_FONT}`;
+    ctx.fillStyle = '#801D38';
     ctx.textAlign = 'left';
+    const align = containerWidth <= 768 ? 'left' : 'center';
+    const anchorX = align === 'left' ? r.x : r.x + r.width * 0.5;
     drawTrackedText(
       ctx,
-      'ENERGY INTELLIGENCE V2',
-      metrics.brandSub.x + metrics.brandSub.width * 0.5,
-      metrics.brandSub.y + metrics.brandSub.height * 0.5,
-      2.6,
-      'center'
+      'BY ISWIFTPRO ELECTRONICS',
+      anchorX,
+      r.y + r.height * 0.5,
+      r.letterSpacing ?? 1.8,
+      align
     );
   }
 
   if (metrics.statusBadge && metrics.statusBadge.width > 0) {
     const r = metrics.statusBadge;
-    ctx.fillStyle = '#989D7D';
+    ctx.fillStyle = '#7D8955';
     ctx.beginPath();
     ctx.arc(r.x + 6, r.y + r.height * 0.5, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.font = `500 ${r.fontSize ?? 12}px ${SANS_FONT}`;
-    ctx.fillStyle = '#5C4B46';
+    ctx.fillStyle = '#4E3C3E';
     ctx.textAlign = 'left';
     ctx.fillText('Secure access', r.x + 15, r.y + r.height * 0.5);
   }
@@ -273,14 +360,14 @@ export function paintSilkHeroTexture(
     const r = metrics.navSignIn;
     const isHover = hoveredId === 'nav-signin';
     drawRoundedRectPath(ctx, r.x, r.y, r.width, r.height, r.height * 0.5);
-    ctx.fillStyle = isHover ? '#612C3B' : 'rgba(97, 44, 59, 0.08)';
+    ctx.fillStyle = isHover ? '#801D38' : 'rgba(128, 29, 56, 0.08)';
     ctx.fill();
-    ctx.strokeStyle = isHover ? '#612C3B' : 'rgba(97, 44, 59, 0.35)';
+    ctx.strokeStyle = isHover ? '#801D38' : 'rgba(128, 29, 56, 0.38)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
     ctx.font = `600 ${r.fontSize ?? 12.5}px ${SANS_FONT}`;
-    ctx.fillStyle = isHover ? '#F5E8DF' : '#302522';
+    ctx.fillStyle = isHover ? '#FFF4E9' : '#241A1B';
     ctx.textAlign = 'center';
     ctx.fillText('Sign In', r.x + r.width * 0.5, r.y + r.height * 0.5 + 0.5);
   }
@@ -292,22 +379,26 @@ export function paintSilkHeroTexture(
   if (metrics.eyebrow) {
     const r = metrics.eyebrow;
     ctx.font = `600 ${r.fontSize ?? 11}px ${SANS_FONT}`;
-    ctx.fillStyle = '#7D4754';
-    drawTrackedText(ctx, 'ENERGY INTELLIGENCE · V2', r.x, r.y + 1, 2.8, 'left');
+    ctx.fillStyle = '#801D38';
+    drawTrackedText(ctx, 'INTELLIGENT ENERGY MANAGEMENT', r.x, r.y + 1, r.letterSpacing ?? 2.2, 'left');
   }
 
   if (metrics.headline1) {
     const r = metrics.headline1;
-    ctx.font = `500 ${r.fontSize ?? 72}px ${SERIF_FONT}`;
-    ctx.fillStyle = '#302522';
-    ctx.fillText('Energy,', r.x, r.y);
+    const fontSize = r.fontSize ?? 66;
+    const lineHeight = r.lineHeight ?? fontSize * 1.02;
+    ctx.font = `500 ${fontSize}px ${SERIF_FONT}`;
+    ctx.fillStyle = '#241A1B';
+    drawWrappedText(ctx, 'Every watt counts.', r.x, r.y, r.width + 6, lineHeight);
   }
 
   if (metrics.headline2) {
     const r = metrics.headline2;
-    ctx.font = `italic 500 ${r.fontSize ?? 72}px ${SERIF_FONT}`;
-    ctx.fillStyle = '#7B3547';
-    ctx.fillText('reimagined.', r.x, r.y);
+    const fontSize = r.fontSize ?? 66;
+    const lineHeight = r.lineHeight ?? fontSize * 1.02;
+    ctx.font = `italic 500 ${fontSize}px ${SERIF_FONT}`;
+    ctx.fillStyle = '#801D38';
+    drawWrappedText(ctx, 'Make it smarter.', r.x, r.y, r.width + 6, lineHeight);
   }
 
   if (metrics.subtitle) {
@@ -315,10 +406,10 @@ export function paintSilkHeroTexture(
     const fontSize = r.fontSize ?? 15.5;
     const lineHeight = r.lineHeight ?? fontSize * 1.55;
     ctx.font = `400 ${fontSize}px ${SANS_FONT}`;
-    ctx.fillStyle = '#5B4944';
+    ctx.fillStyle = '#4C3B3D';
     drawWrappedText(
       ctx,
-      'Intelligent energy monitoring for a more efficient, connected and sustainable world.',
+      'Monitor, understand and optimize your electricity consumption with real-time energy intelligence built for modern businesses.',
       r.x,
       r.y,
       r.width,
@@ -330,11 +421,11 @@ export function paintSilkHeroTexture(
     const r = metrics.ctaExplore;
     const isHover = hoveredId === 'cta-explore';
     drawRoundedRectPath(ctx, r.x, r.y, r.width, r.height, r.height * 0.5);
-    ctx.fillStyle = isHover ? '#4A1D2A' : '#612C3B';
+    ctx.fillStyle = isHover ? '#631329' : '#801D38';
     ctx.fill();
 
-    ctx.font = `700 ${r.fontSize ?? 13.5}px ${SANS_FONT}`;
-    ctx.fillStyle = '#FFF9F5';
+    ctx.font = `600 ${r.fontSize ?? 13.5}px ${SANS_FONT}`;
+    ctx.fillStyle = '#FFF4E9';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('Explore the Platform', r.x + r.width * 0.5, r.y + r.height * 0.5 + 0.5);
@@ -343,132 +434,105 @@ export function paintSilkHeroTexture(
   if (metrics.ctaSignIn) {
     const r = metrics.ctaSignIn;
     const isHover = hoveredId === 'cta-signin';
-    ctx.font = `500 ${r.fontSize ?? 13.5}px ${SANS_FONT}`;
-    ctx.fillStyle = isHover ? '#612C3B' : '#302522';
+    ctx.font = `600 ${r.fontSize ?? 13.5}px ${SANS_FONT}`;
+    ctx.fillStyle = isHover ? '#801D38' : '#241A1B';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('Sign In  →', r.x, r.y + r.height * 0.5);
 
-    ctx.strokeStyle = isHover ? '#612C3B' : 'rgba(48, 37, 34, 0.55)';
+    ctx.strokeStyle = isHover ? '#801D38' : 'rgba(36, 26, 27, 0.55)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(r.x, r.y + r.height - 6);
-    ctx.lineTo(r.x + r.width - 20, r.y + r.height - 6);
+    ctx.moveTo(r.x, r.y + r.height - 5);
+    ctx.lineTo(r.x + r.width - 20, r.y + r.height - 5);
     ctx.stroke();
   }
 
-  // 4. Subtle Telemetry Palette Swatches & Architecture Tag
-  if (metrics.swatches) {
-    const r = metrics.swatches;
-    const swatchColors = ['#F5E8DF', '#D9B6B1', '#612C3B', '#989D7D'];
-    const radius = 11;
-    const gap = 30;
-    const cy = r.y + radius + 2;
+  // 4. Refined Product Capability Indicators
+  const drawCapability = (
+    rect: MeasuredRect | undefined,
+    label: string,
+    iconKind: 'pulse' | 'layers' | 'trend',
+    accent: string
+  ) => {
+    if (!rect || rect.width <= 0) return;
+    const badgeSize = 24;
+    const cx = rect.x + badgeSize * 0.5;
+    const cy = rect.y + rect.height * 0.5;
 
-    for (let i = 0; i < swatchColors.length; i++) {
-      const cx = r.x + radius + i * gap;
-      if (i === 0) {
-        ctx.strokeStyle = '#302522';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius + 3.5, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = swatchColors[i]!;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fill();
-      if (i === 0) {
-        ctx.strokeStyle = 'rgba(48, 37, 34, 0.16)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
-  }
+    ctx.fillStyle = 'rgba(128, 29, 56, 0.06)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, badgeSize * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(128, 29, 56, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
-  if (metrics.swatchCaptionTitle) {
-    const r = metrics.swatchCaptionTitle;
-    ctx.font = `600 ${r.fontSize ?? 12.5}px ${SANS_FONT}`;
-    ctx.fillStyle = '#302522';
+    drawCapabilityIcon(ctx, iconKind, cx, cy, accent);
+
+    ctx.font = `500 ${rect.fontSize ?? 12.5}px ${SANS_FONT}`;
+    ctx.fillStyle = '#241A1B';
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('5-Channel Edge Ingestion', r.x, r.y);
-  }
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, rect.x + badgeSize + 10, cy + 0.5);
+  };
 
-  if (metrics.swatchCaptionSub) {
-    const r = metrics.swatchCaptionSub;
-    ctx.font = `400 ${r.fontSize ?? 11.5}px ${SANS_FONT}`;
-    ctx.fillStyle = '#6D5A54';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('ESP32 · Sub-second · Civil Sync', r.x, r.y);
-  }
+  drawCapability(metrics.cap1, 'Real-time monitoring', 'pulse', '#7D8955');
+  drawCapability(metrics.cap2, 'Five-channel telemetry', 'layers', '#801D38');
+  drawCapability(metrics.cap3, 'Intelligent energy analytics', 'trend', '#241A1B');
 
-  // 5. Right Arched Architectural Energy Composition
+  // 5. Right Arched Energy Hardware & Telemetry Composition
   if (metrics.arch && metrics.arch.width > 0 && metrics.arch.height > 0) {
     const r = metrics.arch;
     const archTopRadius = r.width * 0.5;
-    const bottomRadius = 10;
+    const bottomRadius = 14;
 
     ctx.save();
-    drawRoundedRectPath(ctx, r.x, r.y, r.width, r.height, archTopRadius, archTopRadius, bottomRadius, bottomRadius);
+    drawRoundedRectPath(
+      ctx,
+      r.x,
+      r.y,
+      r.width,
+      r.height,
+      archTopRadius,
+      archTopRadius,
+      bottomRadius,
+      bottomRadius
+    );
     ctx.clip();
 
-    if (pavilionImg && pavilionImg.complete && pavilionImg.naturalWidth > 0) {
-      drawCoverImage(ctx, pavilionImg, r.x, r.y, r.width, r.height);
-      // Warm editorial tone glaze for harmonious silk integration
-      const glaze = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.height);
-      glaze.addColorStop(0, 'rgba(245, 232, 223, 0.05)');
-      glaze.addColorStop(1, 'rgba(48, 37, 34, 0.18)');
-      ctx.fillStyle = glaze;
-      ctx.fillRect(r.x, r.y, r.width, r.height);
+    if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
+      drawCoverImage(ctx, heroImg, r.x, r.y, r.width, r.height);
     } else {
       const placeholderGrad = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.height);
-      placeholderGrad.addColorStop(0, '#D9C3B4');
-      placeholderGrad.addColorStop(1, '#989D7D');
+      placeholderGrad.addColorStop(0, '#801D38');
+      placeholderGrad.addColorStop(1, '#241A1B');
       ctx.fillStyle = placeholderGrad;
       ctx.fillRect(r.x, r.y, r.width, r.height);
     }
     ctx.restore();
 
-    // Fine hairline rim around arch
-    drawRoundedRectPath(ctx, r.x, r.y, r.width, r.height, archTopRadius, archTopRadius, bottomRadius, bottomRadius);
-    ctx.strokeStyle = 'rgba(48, 37, 34, 0.12)';
-    ctx.lineWidth = 1;
+    drawRoundedRectPath(
+      ctx,
+      r.x,
+      r.y,
+      r.width,
+      r.height,
+      archTopRadius,
+      archTopRadius,
+      bottomRadius,
+      bottomRadius
+    );
+    ctx.strokeStyle = 'rgba(128, 29, 56, 0.18)';
+    ctx.lineWidth = 1.25;
     ctx.stroke();
-  }
-
-  // 6. Small Burgundy Architectural Seal overlapping lower-left edge of arch
-  if (metrics.archSeal && metrics.archSeal.width > 0) {
-    const r = metrics.archSeal;
-    const cx = r.x + r.width * 0.5;
-    const cy = r.y + r.height * 0.5;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(-0.08);
-    ctx.fillStyle = '#532130';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r.width * 0.5, r.height * 0.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.font = `italic 500 13px ${SERIF_FONT}`;
-    ctx.fillStyle = '#F5E8DF';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Live', 0, -7);
-
-    ctx.font = `600 8.5px ${SANS_FONT}`;
-    ctx.fillStyle = '#D9B6B1';
-    drawTrackedText(ctx, 'EDGE OS', 0, 9, 1.8, 'center');
-    ctx.restore();
   }
 
   ctx.restore();
 }
 
 /**
- * Generates a subtle tileable silk-twill bump texture for grazing sheen highlights.
+ * Generates a fine tileable silk-twill bump texture for grazing sheen highlights.
  */
 export function createSilkWeaveBumpTexture(): THREE.DataTexture {
   const size = 128;

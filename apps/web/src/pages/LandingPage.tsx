@@ -189,7 +189,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="landing-footer-brand">
             <span className="landing-footer-wordmark">MIN-SAKTHI V2</span>
             <span className="landing-footer-sep">—</span>
-            <span>Energy Intelligence Platform</span>
+            <span>Energy Intelligence Platform by iSwiftPro Electronics</span>
           </div>
 
           <div className="landing-footer-meta">

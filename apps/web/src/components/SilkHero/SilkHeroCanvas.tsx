@@ -97,8 +97,8 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     const maxDpr = isCoarse ? 1.25 : 1.5;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -115,7 +115,7 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
 
     // Cloth world dimensions matching sheet aspect ratio
     const clothWorldH = 2.0;
-    const sheetAspect = Math.max(0.5, sheetRect.width / Math.max(1, sheetRect.height));
+    const sheetAspect = Math.max(0.2, sheetRect.width / Math.max(1, sheetRect.height));
     let clothWorldW = clothWorldH * sheetAspect;
 
     const grid = getAdaptiveGrid();
@@ -160,12 +160,12 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     const material = new THREE.MeshPhysicalMaterial({
       map: sheetTexture,
       bumpMap: weaveBump,
-      bumpScale: 0.0022,
-      roughness: 0.44,
-      metalness: 0.02,
-      sheen: 0.92,
-      sheenRoughness: 0.34,
-      sheenColor: new THREE.Color('#FAF0EA'),
+      bumpScale: 0.0014,
+      roughness: 0.38,
+      metalness: 0.0,
+      sheen: 0.78,
+      sheenRoughness: 0.3,
+      sheenColor: new THREE.Color('#FFFBF7'),
       side: THREE.DoubleSide,
     });
 
@@ -177,20 +177,23 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     // Shadow-receiving studio wall plane behind the suspended silk sheet
     const shadowWallGeom = new THREE.PlaneGeometry(12, 8);
     const shadowWallMat = new THREE.ShadowMaterial({
-      color: new THREE.Color('#1E0810'),
-      opacity: 0.44,
+      color: new THREE.Color('#2A0812'),
+      opacity: 0.36,
     });
     const shadowWall = new THREE.Mesh(shadowWallGeom, shadowWallMat);
     shadowWall.position.z = -0.34;
     shadowWall.receiveShadow = true;
     scene.add(shadowWall);
 
-    // 3-point soft studio lighting
-    const hemiLight = new THREE.HemisphereLight('#FFF9F4', '#582332', 1.15);
+    // Balanced studio lighting preserving luminous #FFF4E9 warm ivory and #801D38 burgundy
+    const ambientLight = new THREE.AmbientLight('#FFF7EE', 0.34);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight('#FFFBF6', '#9D5160', 1.25);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight('#FFF5EE', 1.92);
-    keyLight.position.set(-2.9, 2.1, 2.4);
+    const keyLight = new THREE.DirectionalLight('#FFF9F3', 1.85);
+    keyLight.position.set(-2.3, 1.9, 2.9);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
@@ -203,12 +206,12 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#E8C3BD', 0.52);
-    fillLight.position.set(2.4, 0.3, 2.6);
+    const fillLight = new THREE.DirectionalLight('#F7D7D2', 0.65);
+    fillLight.position.set(2.4, 0.3, 2.7);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#F5E8DF', 0.28);
-    rimLight.position.set(0.4, -1.8, -1.5);
+    const rimLight = new THREE.DirectionalLight('#FFF4E9', 0.25);
+    rimLight.position.set(0.4, -1.6, -1.5);
     scene.add(rimLight);
 
     // Align camera and clothMesh so z=0 projects 1:1 onto sheetEl inside stageEl
@@ -239,7 +242,7 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
       const offsetY = ((stageCenterY - sheetCenterY) / sH) * visibleHAtZ0;
       clothMesh.position.set(offsetX, offsetY, 0);
 
-      const nextAspect = Math.max(0.45, shRect.width / Math.max(1, shRect.height));
+      const nextAspect = Math.max(0.2, shRect.width / Math.max(1, shRect.height));
       const nextWorldW = clothWorldH * nextAspect;
 
       if (rebuildMesh && Math.abs(nextWorldW - clothWorldW) > 0.002) {

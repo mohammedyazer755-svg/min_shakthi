@@ -114,9 +114,9 @@ describe('Phase 7 Release Verification & Audit Contract', () => {
     it('verifies public landing page uses the silk editorial palette tokens', () => {
       const landingCssPath = path.join(webSrcDir, 'pages/LandingPage.css');
       const content = fs.readFileSync(landingCssPath, 'utf8');
-      expect(content).toContain('#F5E8DF');
-      expect(content).toContain('#612C3B');
-      expect(content).toContain('#302522');
+      expect(content).toContain('#FFF4E9');
+      expect(content).toContain('#801D38');
+      expect(content).toContain('#241A1B');
     });
   });
 
