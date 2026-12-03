@@ -11,11 +11,13 @@
   },
   "dependencies": {
     "@minsakthi/contracts": "*",
+    "@types/three": "^0.187.0",
     "lucide-react": "^0.475.0",
     "ogl": "^1.0.11",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "socket.io-client": "^4.8.4"
+    "socket.io-client": "^4.8.4",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",

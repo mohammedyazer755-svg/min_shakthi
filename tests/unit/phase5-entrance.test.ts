@@ -60,16 +60,16 @@ describe('Phase 5: Refined Dark Landing & 3D Hero Entrance', () => {
       );
 
       // Hero headline
-      expect(html).toContain('Measure every watt');
-      expect(html).toContain('before the');
-      expect(html).toContain('grid commits.');
+      expect(html).toContain('Energy,');
+      expect(html).toContain('reimagined.');
+      expect(html).toContain('Intelligent energy monitoring for a more efficient, connected and sustainable world.');
 
       // System status indicator
       expect(html).toContain('Secure access');
-      expect(html).toContain('SUB-SECOND EDGE TELEMETRY');
+      expect(html).toContain('ENERGY INTELLIGENCE');
 
       // Primary buttons
-      expect(html).toContain('Live Stream');
+      expect(html).toContain('Explore the Platform');
       expect(html).toContain('Sign In');
     });
 
