@@ -9,6 +9,22 @@ export const LoginRequestSchema = z.object({
 });
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
+export const RegisterRequestSchema = z.object({
+  email: z.string().trim().email().max(255).transform(e => e.toLowerCase()),
+  password: z.string().min(12).max(128),
+  displayName: z.string().trim().min(1).max(120),
+  siteId: z.string().uuid(),
+}).strict();
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+
+export interface OtpChallengeResponse {
+  requiresOtp: true;
+  maskedEmail: string;
+  expiresAt: number;
+  resendAt: number;
+  purpose: 'login' | 'register';
+}
+
 export const AuthUserSchema = z.object({
   id: z.string().uuid(),
   email: z.string().email(),

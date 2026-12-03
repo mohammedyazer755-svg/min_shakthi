@@ -1,0 +1,29 @@
+{
+  "browser": "158.0.8127.38",
+  "checks": [
+    "Desktop login responsive bounds",
+    "Production bundle blocks direct dashboard and workspace preview URL before authentication",
+    "Password automatically delivers OTP; temporary cookie cannot access protected API",
+    "Desktop OTP responsive bounds",
+    "OTP advances focus and supports empty-box Backspace and arrow navigation",
+    "Full-code paste and invalid-code UI work with real backend validation",
+    "Change email returns to password authentication and cancels the challenge",
+    "Administrator password-only login redirects to the existing dashboard",
+    "Mobile login responsive bounds",
+    "Mobile OTP responsive bounds",
+    "320px OTP responsive bounds",
+    "360px OTP responsive bounds",
+    "768px OTP responsive bounds",
+    "1920px OTP responsive bounds",
+    "Dialog traps keyboard focus",
+    "Expired-code state and initially disabled resend countdown",
+    "Real 45-second resend cooldown, successful delivery and reset countdown",
+    "OTP success state, dashboard redirect and refresh-cookie session restoration",
+    "Mobile registration responsive bounds",
+    "Reduced-motion preference disables verification transition",
+    "New account verification shows pending approval and cannot access protected APIs",
+    "No uncaught browser errors"
+  ],
+  "mailDelivery": "Test-only in-memory mail capture; real production sender not configured",
+  "database": "Isolated local PostgreSQL; all migrations applied"
+}

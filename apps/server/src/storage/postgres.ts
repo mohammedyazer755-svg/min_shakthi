@@ -8,7 +8,7 @@ import type {
 } from '@minsakthi/contracts';
 import type {
   DbAuditLog, DbChannel, DbDevice, DbSession, DbUser,
-  HistoryQueryResult, ITelemetryRepository,
+  HistoryQueryResult, ITelemetryRepository, PendingAccount,
 } from './db.js';
 
 const sessionColumns = `id, user_id AS "userId", access_token_hash AS "accessTokenHash",
@@ -76,6 +76,45 @@ export class PostgresTelemetryRepository implements ITelemetryRepository {
       password_hash AS "passwordHash", display_name AS "displayName", disabled_at AS "disabledAt"
       FROM users WHERE normalized_email=$1`, [email.trim().toLowerCase()]);
     return rows[0] ?? null;
+  }
+  async createPendingAccount(user: DbUser, siteId: string): Promise<boolean> {
+    return this.transaction(async client => {
+      const site = await client.query('SELECT id FROM sites WHERE id=$1', [siteId]);
+      if (!site.rowCount) return false;
+      const inserted = await client.query(`INSERT INTO users(id,normalized_email,password_hash,display_name,disabled_at)
+        VALUES($1,$2,$3,$4,NOW()) ON CONFLICT(normalized_email) DO NOTHING RETURNING id`,
+        [user.id,user.email,user.passwordHash,user.displayName]);
+      if (!inserted.rowCount) return false;
+      await client.query('INSERT INTO account_requests(user_id,site_id) VALUES($1,$2)', [user.id,siteId]);
+      return true;
+    });
+  }
+  async verifyPendingEmail(userId: string): Promise<void> {
+    await this.query('UPDATE account_requests SET email_verified_at=NOW() WHERE user_id=$1 AND approved_at IS NULL', [userId]);
+  }
+  async isPendingAccount(userId: string): Promise<boolean> {
+    const { rows } = await this.query('SELECT user_id FROM account_requests WHERE user_id=$1 AND approved_at IS NULL', [userId]);
+    return rows.length > 0;
+  }
+  async listPendingAccounts(siteId: string): Promise<PendingAccount[]> {
+    const { rows } = await this.query<PendingAccount>(`SELECT u.id AS "userId",u.normalized_email AS email,
+      u.display_name AS "displayName",(r.email_verified_at IS NOT NULL) AS "emailVerified"
+      FROM account_requests r JOIN users u ON u.id=r.user_id WHERE r.site_id=$1 AND r.approved_at IS NULL
+      ORDER BY r.created_at DESC LIMIT 100`, [siteId]);
+    return rows;
+  }
+  async approvePendingAccount(userId: string, siteId: string, actorId: string): Promise<boolean> {
+    return this.transaction(async client => {
+      const { rows } = await client.query(`UPDATE account_requests SET approved_at=NOW(),approved_by=$3
+        WHERE user_id=$1 AND site_id=$2 AND email_verified_at IS NOT NULL AND approved_at IS NULL
+        AND EXISTS(SELECT 1 FROM memberships WHERE user_id=$3 AND site_id=$2 AND role='admin') RETURNING user_id`, [userId,siteId,actorId]);
+      if (!rows.length) return false;
+      await client.query("INSERT INTO memberships(user_id,site_id,role) VALUES($1,$2,'viewer')", [userId,siteId]);
+      await client.query('UPDATE users SET disabled_at=NULL WHERE id=$1', [userId]);
+      await client.query(`INSERT INTO audit_log(site_id,actor_id,action,target,after_json)
+        VALUES($1,$2,'account.approved',$3,$4)`, [siteId,actorId,userId,JSON.stringify({ role:'viewer' })]);
+      return true;
+    });
   }
   async getUserById(id: string): Promise<DbUser | null> {
     const { rows } = await this.query<DbUser>(`SELECT id, normalized_email AS email,

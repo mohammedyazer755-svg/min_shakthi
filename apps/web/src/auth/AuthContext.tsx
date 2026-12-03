@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import type { AuthUser, LoginResponse } from '@minsakthi/contracts';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import type { AuthUser, LoginResponse, OtpChallengeResponse, RegisterRequest } from '@minsakthi/contracts';
 import { API_BASE } from '../api';
 
 interface AuthContextType {
@@ -8,6 +8,11 @@ interface AuthContextType {
   status: 'loading' | 'authenticated' | 'unauthenticated';
   error: string | null;
   login: (email: string, pass: string) => Promise<boolean>;
+  challenge: OtpChallengeResponse | null;
+  register: (data: RegisterRequest) => Promise<boolean>;
+  verifyOtp: (code: string, onVerified?: () => void) => Promise<'authenticated' | 'pending' | false>;
+  resendOtp: () => Promise<boolean>;
+  cancelChallenge: () => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
@@ -20,11 +25,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [status, setStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading');
   const [error, setError] = useState<string | null>(null);
 
-  const clearError = () => setError(null);
+  const [challenge, setChallenge] = useState<OtpChallengeResponse | null>(null);
+  const operation = useRef(0);
+  const clearError = useCallback(() => setError(null), []);
 
   // Silent refresh on mount
   useEffect(() => {
     let mounted = true;
+    const id = operation.current;
 
     async function silentRefresh() {
       try {
@@ -35,18 +43,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (res.ok) {
           const data = (await res.json()) as LoginResponse;
-          if (mounted) {
+          if (mounted && id === operation.current) {
             setAccessToken(data.accessToken);
             setUser(data.user);
             setStatus('authenticated');
           }
         } else {
-          if (mounted) {
+          if (mounted && id === operation.current) {
             setStatus('unauthenticated');
           }
         }
       } catch {
-        if (mounted) {
+        if (mounted && id === operation.current) {
           setStatus('unauthenticated');
         }
       }
@@ -76,32 +84,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => { active=false; clearTimeout(timer); };
   },[accessToken]);
 
-  const login = useCallback(async (email: string, pass: string): Promise<boolean> => {
+  const request = useCallback(async (path: string, body?: unknown) => {
+    const res = await fetch(`${API_BASE}/api/v1/auth/${path}`, {
+      method:'POST',credentials:'include',headers:{ 'Content-Type':'application/json' },
+      body:body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Unable to complete authentication. Please try again.');
+    return data;
+  },[]);
+
+  const acceptSession = useCallback((data: LoginResponse) => {
+    setChallenge(null);
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+    setStatus('authenticated');
+  },[]);
+
+  const startAuthentication = useCallback(async (path: string, body: unknown): Promise<boolean> => {
+    const id = ++operation.current;
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: pass }),
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.message || data.error || `Login failed (${res.status}: ${res.statusText || 'Unauthorized'})`);
-        return false;
-      }
-
-      const data = (await res.json()) as LoginResponse;
-      setAccessToken(data.accessToken);
-      setUser(data.user);
-      setStatus('authenticated');
+      const data = await request(path,body);
+      if (id !== operation.current) return false;
+      if (data.requiresOtp) { setChallenge(data); return false; }
+      acceptSession(data);
       return true;
     } catch (err) {
-      setError(`Network error: ${(err as Error).message}`);
+      if (id === operation.current) setError(err instanceof Error ? err.message : 'Unable to connect. Please try again.');
       return false;
     }
-  }, []);
+  },[request,acceptSession]);
+
+  const login = useCallback((email: string,password: string) => startAuthentication('login',{ email,password }),[startAuthentication]);
+  const register = useCallback((data: RegisterRequest) => startAuthentication('register',data),[startAuthentication]);
+  const verifyOtp = useCallback(async (code: string, onVerified?: () => void): Promise<'authenticated' | 'pending' | false> => {
+    const id = operation.current;
+    setError(null);
+    try {
+      const data = await request('otp/verify',{ code });
+      if (id !== operation.current) return false;
+      if (data.pendingApproval) { setChallenge(null); return 'pending'; }
+      onVerified?.();
+      await new Promise(resolve => window.setTimeout(resolve, 450));
+      if (id !== operation.current) return false;
+      acceptSession(data);
+      return 'authenticated';
+    } catch (err) { setError((err as Error).message); return false; }
+  },[request,acceptSession]);
+  const resendOtp = useCallback(async () => {
+    const id = operation.current;
+    setError(null);
+    try {
+      const data = await request('otp/resend');
+      if (id !== operation.current) return false;
+      setChallenge(data); return true;
+    } catch (err) { setError((err as Error).message); return false; }
+  },[request]);
+  const cancelChallenge = useCallback(async () => {
+    ++operation.current;
+    setChallenge(null); setError(null);
+    try { await request('otp/cancel'); } catch { /* The challenge still expires server-side. */ }
+  },[request]);
 
   const logout = useCallback(async () => {
     try {
@@ -110,6 +154,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         credentials: 'include',
       });
     } finally {
+      ++operation.current;
+      setChallenge(null);
       setAccessToken(null);
       setUser(null);
       setStatus('unauthenticated');
@@ -124,6 +170,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         status,
         error,
         login,
+        challenge,
+        register,
+        verifyOtp,
+        resendOtp,
+        cancelChallenge,
         logout,
         clearError,
       }}

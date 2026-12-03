@@ -3,6 +3,7 @@ import { Eye, EyeOff, Lock, Zap } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { LightRays } from '../components/LightRays/LightRays';
 import { ElectricBrandMark } from '../components/ElectricBrandMark';
+import { AuthModal } from '../components/Auth/AuthModal';
 import { ErrorBanner } from '../components';
 
 export interface SignInProps {
@@ -10,9 +11,9 @@ export interface SignInProps {
 }
 
 export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
-  const { login, error, clearError } = useAuth();
-  const [email, setEmail] = useState('admin@minsakthi.local');
-  const [password, setPassword] = useState(import.meta.env.DEV ? 'TestPassword123!' : '');
+  const { login, challenge, cancelChallenge, error, clearError } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -26,9 +27,6 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
 
   const handlePrefill = (roleEmail: string) => {
     setEmail(roleEmail);
-    if (import.meta.env.DEV) {
-      setPassword('TestPassword123!');
-    }
     clearError();
   };
 
@@ -37,6 +35,8 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
     { label: 'Operator', email: 'operator@minsakthi.local', color: '#fbbf24' },
     { label: 'Viewer', email: 'viewer@minsakthi.local', color: '#38bdf8' },
   ];
+
+  if (challenge) return <AuthModal isOpen onClose={() => { void cancelChallenge(); }} onSuccess={onSuccess} initialEmail={email} />;
 
   return (
     <div
@@ -196,7 +196,7 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
           </form>
 
           {/* Role selector chips */}
-          <div className="mt-6 pt-5" style={{ borderTop: '1px solid var(--dark-border)' }}>
+          {import.meta.env.DEV && <div className="mt-6 pt-5" style={{ borderTop: '1px solid var(--dark-border)' }}>
             <div
               className="text-[10px] font-bold uppercase tracking-widest mb-3"
               style={{ color: 'var(--dark-text-dim)' }}
@@ -222,6 +222,7 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
             </div>
           </div>
 
+          }
           {/* Security notice */}
           <div
             className="mt-5 flex items-start gap-2 text-[11px] leading-relaxed p-3 rounded-lg"

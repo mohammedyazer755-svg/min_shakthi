@@ -1,3 +1,4 @@
+import { testAuthOptions, completeHttpLogin } from '../helpers/auth.js';
 import http from 'node:http';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
@@ -19,7 +20,7 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
 
   beforeAll(async () => {
     repo = new MemoryTelemetryRepository();
-    authService = new AuthService(repo);
+    authService = new AuthService(repo,testAuthOptions);
 
     const app = express();
     app.use(cookieParser());
@@ -133,7 +134,7 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
         password: TEST_PASSWORD,
       }),
     });
-    const isolatedAuth = await isolatedLoginRes.json();
+    const isolatedAuth = await completeHttpLogin(isolatedLoginRes,`http://127.0.0.1:${serverPort}`,TEST_USERS.isolatedUser.email);
     const isolatedToken = isolatedAuth.accessToken;
 
     // 2. Attempt to query prototype1 (which belongs to site_default)
@@ -230,6 +231,21 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
 
     // Newer selection generation takes precedence
     expect(snap2.selectionGeneration).toBeGreaterThan(snap1.selectionGeneration);
+  });
+
+  it('rejects a temporary OTP challenge as a realtime socket credential', async () => {
+    const challenge = await authService.login({ email:TEST_USERS.viewer.email,password:TEST_PASSWORD });
+    if (!('requiresOtp' in challenge)) throw new Error('OTP challenge expected');
+    const client: ClientSocket = ClientIo(`http://127.0.0.1:${serverPort}`, {
+      path:'/socket.io/',auth:{ token:challenge.challengeToken },transports:['websocket'],reconnection:false,
+    });
+    try {
+      const error = await new Promise<Error>((resolve,reject) => {
+        client.on('connect',() => reject(new Error('Challenge incorrectly authenticated a socket')));
+        client.on('connect_error',resolve);
+      });
+      expect(error.message).toContain('Invalid or expired token');
+    } finally { client.disconnect(); }
   });
 
   it('T23: Database-down history query returns 503 with Retry-After guidance and zero fabricated rows', async () => {

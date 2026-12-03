@@ -1,0 +1,26 @@
+{
+  "branch": "feature/glassmorphism-otp-auth",
+  "fullSuite": {
+    "total": 261,
+    "passed": 260,
+    "failed": 1,
+    "skipped": 0,
+    "knownBaselineFailure": {
+      "file": "tests/e2e/monitoring.spec.ts",
+      "test": "renders Overview screen with active power KPI, partial coverage, and 5 mapped channel slots",
+      "expectedLabel": "ESP: Live · Partial",
+      "existingDashboardLabel": "Receiving readings",
+      "reproducedFromCleanOriginalHead": true,
+      "dashboardAndTestChanged": false
+    }
+  },
+  "targetedSuite": { "files": 11, "passed": 109, "failed": 0 },
+  "postgresSecuritySuite": { "passed": 5, "failed": 0, "database": "Isolated local PostgreSQL 17.6" },
+  "browser": { "passed": 22, "failed": 0, "version": "Chrome 158.0.8127.38", "uncaughtErrors": 0 },
+  "productionBuild": { "result": "passed", "warning": "Existing silk animation chunk exceeds Vite's 500 kB advisory threshold" },
+  "typecheck": "passed",
+  "modifiedCodeLint": "passed, zero warnings",
+  "productionEmailDelivery": "Not configured; fail-closed and provider failure paths tested",
+  "mqtt": "Existing local broker integration and protocol tests passed; production broker and physical ESP32 were not exercised",
+  "deployment": "Not deployed or merged"
+}

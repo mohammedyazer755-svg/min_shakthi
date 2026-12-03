@@ -16,14 +16,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   initialAuthOpen = false,
 }) => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(initialAuthOpen);
-  const [prefillEmail, setPrefillEmail] = useState('admin@minsakthi.local');
+  const [prefillEmail, setPrefillEmail] = useState('');
 
   const handleCloseAuth = useCallback(() => {
     setIsAuthModalOpen(false);
   }, []);
 
   const handleOpenAuth = useCallback(
-    (email = 'admin@minsakthi.local') => {
+    (email = '') => {
       setPrefillEmail(email);
       setIsAuthModalOpen(true);
       if (onSignIn) onSignIn(email);

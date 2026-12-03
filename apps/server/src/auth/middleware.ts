@@ -42,8 +42,8 @@ export function requireAuth(authService: AuthService) {
 
       req.sessionContext = ctx;
       next();
-    } catch (err) {
-      res.status(500).json({ error: 'AUTH_ERROR', message: (err as Error).message });
+    } catch {
+      res.status(503).json({ error: 'AUTH_ERROR', message: 'Authentication is temporarily unavailable.' });
     }
   };
 }

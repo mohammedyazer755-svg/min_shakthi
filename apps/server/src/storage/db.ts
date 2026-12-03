@@ -37,6 +37,13 @@ export interface DbSession {
   revokedAt: Date | null;
 }
 
+export interface PendingAccount {
+  userId: string;
+  email: string;
+  displayName: string;
+  emailVerified: boolean;
+}
+
 export interface DbDevice {
   id: string;
   rawDeviceId: string;
@@ -112,6 +119,11 @@ export interface ITelemetryRepository {
 
   // Authentication & Authorization
   getUserByEmail(email: string): Promise<DbUser | null>;
+  createPendingAccount(user: DbUser, siteId: string): Promise<boolean>;
+  verifyPendingEmail(userId: string): Promise<void>;
+  isPendingAccount(userId: string): Promise<boolean>;
+  approvePendingAccount(userId: string, siteId: string, actorId: string): Promise<boolean>;
+  listPendingAccounts(siteId: string): Promise<PendingAccount[]>;
   getUserById(id: string): Promise<DbUser | null>;
   getUserSiteRole(userId: string, siteId: string): Promise<UserRole | null>;
   getUserDefaultSite(userId: string): Promise<{ siteId: string; role: UserRole } | null>;
@@ -200,6 +212,36 @@ export interface ITelemetryRepository {
 }
 
 export class MemoryTelemetryRepository implements ITelemetryRepository {
+  private accountRequests = new Map<string, { siteId: string; verified: boolean }>();
+  async isPendingAccount(userId: string): Promise<boolean> { return this.accountRequests.has(userId); }
+  async listPendingAccounts(siteId: string): Promise<PendingAccount[]> {
+    const result: PendingAccount[] = [];
+    for (const [userId,request] of this.accountRequests) {
+      const user = await this.getUserById(userId);
+      if (request.siteId === siteId && user) result.push({ userId,email:user.email,displayName:user.displayName,emailVerified:request.verified });
+    }
+    return result;
+  }
+  async createPendingAccount(user: DbUser, siteId: string): Promise<boolean> {
+    if (this.users.has(user.email) || !Object.values(TEST_DEVICES).some(d => d.siteId === siteId)) return false;
+    this.users.set(user.email, user);
+    this.accountRequests.set(user.id, { siteId, verified: false });
+    return true;
+  }
+  async verifyPendingEmail(userId: string): Promise<void> {
+    const request = this.accountRequests.get(userId);
+    if (request) request.verified = true;
+  }
+  async approvePendingAccount(userId: string, siteId: string, actorId: string): Promise<boolean> {
+    const request = this.accountRequests.get(userId);
+    if (!request?.verified || request.siteId !== siteId || await this.getUserSiteRole(actorId, siteId) !== 'admin') return false;
+    const user = await this.getUserById(userId);
+    if (!user) return false;
+    user.disabledAt = null;
+    this.userMemberships.set(userId, new Map([[siteId, 'viewer']]));
+    this.accountRequests.delete(userId);
+    return true;
+  }
   private healthy = true;
   private users = new Map<string, DbUser>();
   private userMemberships = new Map<string, Map<string, UserRole>>(); // userId -> (siteId -> role)

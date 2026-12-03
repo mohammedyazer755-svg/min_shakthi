@@ -75,6 +75,21 @@ export const sessions = pgTable(
   ]
 );
 
+export const authSecurityRecords = pgTable('auth_security_records', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, table => [index('auth_security_records_expiry_idx').on(table.expiresAt)]);
+
+export const accountRequests = pgTable('account_requests', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  siteId: uuid('site_id').notNull().references(() => sites.id),
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const devices = pgTable(
   'devices',
   {
