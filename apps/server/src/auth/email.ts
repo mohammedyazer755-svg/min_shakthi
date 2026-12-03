@@ -1,3 +1,5 @@
+import nodemailer from 'nodemailer';
+
 export type SendVerificationEmail = (email: string, code: string) => Promise<void>;
 
 export function verificationEmail(code: string): { subject: string; html: string; text: string } {
@@ -9,8 +11,38 @@ export function verificationEmail(code: string): { subject: string; html: string
   };
 }
 
-/** No pre-existing provider was configured. Resend's HTTPS API needs no new dependency. */
-export const sendVerificationEmail: SendVerificationEmail = async (email, code) => {
+function selectedProvider(): string {
+  return process.env['AUTH_EMAIL_PROVIDER'] || (process.env['SMTP_HOST'] ? 'smtp' : 'resend');
+}
+
+function smtpTransport() {
+  const host = process.env['SMTP_HOST'];
+  const user = process.env['SMTP_USER'];
+  const configuredPassword = process.env['SMTP_PASS'];
+  const port = Number(process.env['SMTP_PORT'] || '465');
+  if (!host || !user || !configuredPassword || ![465,587].includes(port)) throw new Error('EMAIL_UNAVAILABLE');
+  const pass = host === 'smtp.gmail.com' ? configuredPassword.replace(/\s/g,'') : configuredPassword;
+  return nodemailer.createTransport({
+    host,port,secure:port === 465,requireTLS:true,
+    auth:{ user,pass },tls:{ minVersion:'TLSv1.2' },
+    connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000,
+    logger:false,debug:false,
+  });
+}
+
+/** Deployment check authenticates SMTP without sending any email. */
+export async function verifyEmailDeliveryConfiguration(): Promise<void> {
+  if (selectedProvider() === 'smtp') {
+    const transport = smtpTransport();
+    try { await transport.verify(); }
+    catch { throw new Error('EMAIL_UNAVAILABLE'); }
+    finally { transport.close(); }
+  } else if (selectedProvider() !== 'resend' || !process.env['RESEND_API_KEY'] || !process.env['AUTH_EMAIL_FROM']) {
+    throw new Error('EMAIL_UNAVAILABLE');
+  }
+}
+
+async function sendWithResend(email: string, code: string): Promise<void> {
   const apiKey = process.env['RESEND_API_KEY'];
   const from = process.env['AUTH_EMAIL_FROM'];
   if (!apiKey || !from) throw new Error('EMAIL_UNAVAILABLE');
@@ -22,4 +54,19 @@ export const sendVerificationEmail: SendVerificationEmail = async (email, code) 
     });
     if (!result.ok) throw new Error('EMAIL_UNAVAILABLE');
   } catch { throw new Error('EMAIL_UNAVAILABLE'); }
+}
+
+/** Credentials and mail transport remain exclusively in the server bundle. */
+export const sendVerificationEmail: SendVerificationEmail = async (email, code) => {
+  if (selectedProvider() === 'resend') { await sendWithResend(email,code); return; }
+  if (selectedProvider() !== 'smtp') throw new Error('EMAIL_UNAVAILABLE');
+  const from = process.env['AUTH_EMAIL_FROM'] || process.env['SMTP_USER'];
+  if (!from) throw new Error('EMAIL_UNAVAILABLE');
+  const message = verificationEmail(code);
+  const transport = smtpTransport();
+  try {
+    const result = await transport.sendMail({ from,to:email,...message,disableFileAccess:true,disableUrlAccess:true });
+    if (!result.accepted.some(address => String(address).toLowerCase() === email.toLowerCase())) throw new Error('EMAIL_UNAVAILABLE');
+  } catch { throw new Error('EMAIL_UNAVAILABLE'); }
+  finally { transport.close(); }
 };

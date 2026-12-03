@@ -1,8 +1,8 @@
 # Min-Sakthi OTP authentication
 
-Implemented on `feature/glassmorphism-otp-auth`. Administrators authenticate with their password unless the server requires administrator OTP. Operators and viewers receive a six-digit email code after password verification and obtain a session only after verifying that code. New accounts verify email and await approval by an administrator of their requested organization.
+Implemented on `feature/glassmorphism-otp-auth` and merged into `main` for production release. Administrators authenticate with their password unless the server requires administrator OTP. Operators and viewers receive a six-digit email code after password verification and obtain a session only after verifying that code. New accounts verify email and await approval by an administrator of their requested organization.
 
-The existing session rotation, tenant memberships, dashboard, MQTT configuration, telemetry protocol, ingestion, energy calculations, and silk simulation remain in place. No deployment or merge has been performed.
+The existing session rotation, tenant memberships, dashboard, MQTT configuration, telemetry protocol, ingestion, energy calculations, and silk simulation remain in place. Production release preparation verifies email access and applies database migrations before Vercel publishes the new version.
 
 ## Authentication flow
 
@@ -32,22 +32,29 @@ Changing email cancels the challenge, clears the password, and returns to passwo
 
 ## Email and server configuration
 
-The audit found no existing OTP or email provider integration. The implementation uses Resend's HTTPS API through a small server-only adapter, with branded HTML and plain text. No email SDK or runtime dependency was added. Configure these values in the server secret manager:
+OTP emails can be sent through an existing Gmail, Google Workspace, or other SMTP mailbox; no Resend account is required. The server uses Nodemailer for authenticated TLS delivery and keeps all credentials out of the frontend. The branded HTML and plain-text templates are shared across SMTP and the optional Resend adapter. Configure these values privately in Vercel's Production environment:
 
 | Variable | Requirement |
 | --- | --- |
 | `DATABASE_URL` | Shared PostgreSQL database used by the existing API and worker |
 | `AUTH_OTP_SECRET` | Independent cryptographically random secret, at least 32 characters; identical across API instances |
-| `RESEND_API_KEY` | Server-only Resend API key with sending permission |
-| `AUTH_EMAIL_FROM` | Branded sender on a verified domain, for example `Min-Sakthi <verify@your-domain>` |
+| `AUTH_EMAIL_PROVIDER` | `smtp` for Gmail or another SMTP mailbox; `resend` is an optional alternative |
+| `SMTP_HOST` | `smtp.gmail.com` for Gmail or Google Workspace |
+| `SMTP_PORT` | `465` for TLS from connection start, or `587` with mandatory STARTTLS |
+| `SMTP_USER` | Sending mailbox email address |
+| `SMTP_PASS` | Mailbox App Password or provider-approved SMTP credential; never the ordinary Gmail password |
+| `AUTH_EMAIL_FROM` | Optional SMTP sender override; defaults to `SMTP_USER`. Gmail requires an authorized sending address |
+| `RESEND_API_KEY` | Only needed when explicitly selecting the optional Resend provider |
 | `AUTH_REQUIRE_ADMIN_OTP` | Set to `true` to require email OTP for administrators as well |
 | `ALLOWED_ORIGINS` | Existing trusted browser origins, including the production HTTPS frontend |
 
-Keep the existing `AUTH_TOKEN_PEPPER`, origin, cookie, database, and MQTT settings. No new value should use a `VITE_` prefix. A missing email key, missing sender, rejected provider request, or delivery timeout returns a generic 503; it never reports simulated delivery or authenticates the user.
+Keep the existing `AUTH_TOKEN_PEPPER`, origin, cookie, database, and MQTT settings. No new value should use a `VITE_` prefix. Missing mail credentials, rejected delivery, or a timeout returns a generic 503; it never reports simulated delivery or authenticates the user. SMTP enforces TLS certificate verification with TLS 1.2 or newer, disables mail-transport logs, and reports success only after the recipient is accepted.
 
-Before using the new server version, apply `0007_auth_challenges.sql` through the existing migration runner (`npm run db:migrate` with the intended database explicitly configured). It adds `auth_security_records` and `account_requests` without changing existing users or memberships. Production startup rejects a missing/short OTP key and nonpersistent authentication storage. The migration and provider setup are required before deployment; they were applied only to isolated local test schemas during this implementation.
+Vercel's production build runs `scripts/prepare-auth-production.mjs` after compiling the apps. It checks required settings, verifies SMTP authentication without sending a message, and applies the existing migration runner to the configured database. A database advisory lock serializes concurrent release migrations. Preview and local builds do not run production migrations. A missing credential or failed SMTP verification stops the new deployment, leaving the existing production version active.
 
-Resend requires a verified sending domain for a custom sender. See the [official Resend SDK configuration guidance](https://github.com/resend/resend-node#usage) and [official API schema](https://github.com/resend/resend-openapi/blob/main/resend.yaml).
+Migration `0007_auth_challenges.sql` adds `auth_security_records` and `account_requests` without changing existing users or memberships. Production startup rejects a missing/short OTP key and nonpersistent authentication storage. The migration can also be run through `npm run db:migrate` with the intended database explicitly configured.
+
+For Gmail, turn on 2-Step Verification, then create an App Password named Min-Sakthi at [Google App Passwords](https://myaccount.google.com/apppasswords). Save the sending address as `SMTP_USER` and the generated password as `SMTP_PASS` privately in Vercel. Google documents the requirements in [Sign in with App Passwords](https://support.google.com/accounts/answer/185833). SMTP transport settings follow the [Nodemailer documentation](https://nodemailer.com/smtp). If App Passwords are unavailable, use the email provider's approved authentication method rather than weakening account security.
 
 ## Challenge and session security
 
@@ -151,6 +158,13 @@ node scripts/verify-otp-browser.mjs
 | Production route gate | `apps/web/src/App.tsx` limits the existing unauthenticated workspace preview to development |
 | Configuration | `.env.example` adds empty server-only email/key settings and the optional administrator OTP policy |
 | Tests and browser runner | New `tests/helpers/auth.ts`, `tests/integration/otp-auth.test.ts`, `otp-postgres.test.ts`, `scripts/verify-otp-browser.mjs`; updated `tests/integration/auth-socket.test.ts`, `phase5.test.ts`, `phase6-incidents.test.ts`, `tests/security/security.test.ts` to complete real test OTP challenges |
+| Gmail and release preparation | `apps/server/package.json`, `package-lock.json` add the Nodemailer server transport and its types; `scripts/prepare-auth-production.mjs`, `tests/unit/production-auth.test.ts`, and `vercel.json` add validated production release preparation |
 | Handoff and evidence | This document and `docs/evidence/otp-auth/` screenshots, browser report, and test summary |
 
 Uncommitted changes already present at the start in `AuthModal.tsx`, `AuthModal.css`, `LandingPage.tsx`, and `SignIn.tsx` were retained. The authentication changes build on the first, second, and fourth files; `LandingPage.tsx` was not edited during this implementation. The original implementation checks used local infrastructure; publication and production configuration are tracked separately from these results.
+
+## Gmail release validation
+
+The Gmail SMTP and production migration changes passed 120 targeted tests across 12 files, including six PostgreSQL persistence and migration checks. The production build, cloud handler bundle, and modified-file lint also passed. SMTP tests cover encrypted transport, rejection and connection failure, private error handling, and verification without sending an email. Concurrent production migration preparation was exercised against an isolated local PostgreSQL schema and preserved the existing users, memberships, and sessions.
+
+The historical full-suite and browser results above describe the original OTP implementation. The Gmail transport does not change its modal or OTP challenge rules. Live Gmail authentication and delivery still require an approved mailbox credential in Vercel; local SMTP mocks do not establish external delivery.

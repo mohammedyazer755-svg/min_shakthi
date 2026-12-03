@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '@minsakthi/db';
 import { AuthService } from '../../apps/server/src/auth/service.js';
 import { PostgresTelemetryRepository } from '../../apps/server/src/storage/postgres.js';
+import { runProductionAuthMigrations } from '../../scripts/prepare-auth-production.mjs';
 
 const databaseUrl = process.env['OTP_TEST_DATABASE_URL'];
 // Explicit, isolated local database only; never run migrations against an implicit production URL.
@@ -96,5 +97,14 @@ describe.skipIf(!databaseUrl)('PostgreSQL OTP persistence, locks and approval tr
     expect((await second.getUserById(pending!.id))?.disabledAt).toBeNull();
     expect(await other.listPendingAccounts(siteId)).toEqual([]);
     expect((await second.pool.query("SELECT * FROM audit_log WHERE action='account.approved'")).rowCount).toBe(1);
+  });
+  it('serializes production migration runs and preserves existing users, memberships and sessions', async () => {
+    const before = await first.pool.query('SELECT (SELECT count(*) FROM users) AS users,(SELECT count(*) FROM memberships) AS memberships,(SELECT count(*) FROM sessions) AS sessions');
+    const url = new URL(databaseUrl!); url.searchParams.set('options',`-c search_path=${schema},public`);
+    await Promise.all([runProductionAuthMigrations(url.href),runProductionAuthMigrations(url.href)]);
+    const after = await first.pool.query('SELECT (SELECT count(*) FROM users) AS users,(SELECT count(*) FROM memberships) AS memberships,(SELECT count(*) FROM sessions) AS sessions');
+    expect(after.rows).toEqual(before.rows);
+    const ledger = await first.pool.query("SELECT name FROM schema_migrations WHERE name='0007_auth_challenges.sql'");
+    expect(ledger.rows).toHaveLength(1);
   });
 });
