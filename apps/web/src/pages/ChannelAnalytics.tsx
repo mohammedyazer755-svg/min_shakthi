@@ -43,7 +43,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
       {
         id: selectedChannel.rawChannelId,
         name: `${selectedChannel.label} (CH0${selectedChannel.displaySlot})`,
-        color: '#171717',
+        color: '#762B40',
         unit: 'W',
         data: hist,
       },

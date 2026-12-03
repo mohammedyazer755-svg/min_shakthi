@@ -21,6 +21,32 @@ export interface MeasurementChartProps {
   framed?: boolean;
   timeWindowSeconds?: number;
   gapThresholdMs?: number;
+  smooth?: boolean;
+  areaOpacity?: number;
+}
+
+function buildSmoothPath(coords: Array<[number, number]>): string {
+  if (coords.length === 0) return '';
+  if (coords.length === 1) return `M ${coords[0]![0].toFixed(1)} ${coords[0]![1].toFixed(1)}`;
+  if (coords.length === 2) {
+    return `M ${coords[0]![0].toFixed(1)} ${coords[0]![1].toFixed(1)} L ${coords[1]![0].toFixed(1)} ${coords[1]![1].toFixed(1)}`;
+  }
+
+  let d = `M ${coords[0]![0].toFixed(1)} ${coords[0]![1].toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p0 = coords[Math.max(0, i - 1)]!;
+    const p1 = coords[i]!;
+    const p2 = coords[i + 1]!;
+    const p3 = coords[Math.min(coords.length - 1, i + 2)]!;
+
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
 }
 
 export const MeasurementChart: React.FC<MeasurementChartProps> = ({
@@ -33,6 +59,8 @@ export const MeasurementChart: React.FC<MeasurementChartProps> = ({
   framed = true,
   timeWindowSeconds,
   gapThresholdMs = 15000,
+  smooth = false,
+  areaOpacity = 0.22,
 }) => {
   const chartId = useId().replace(/:/g, '');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -234,7 +262,7 @@ export const MeasurementChart: React.FC<MeasurementChartProps> = ({
             <defs>
               {visible.map((s) => (
                 <linearGradient key={s.id} id={`${chartId}-${s.id}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={s.color} stopOpacity=".16" />
+                  <stop offset="0%" stopColor={s.color} stopOpacity={areaOpacity} />
                   <stop offset="100%" stopColor={s.color} stopOpacity=".01" />
                 </linearGradient>
               ))}
@@ -282,12 +310,15 @@ export const MeasurementChart: React.FC<MeasurementChartProps> = ({
             {paths.map((s) => (
               <g key={s.id}>
                 {s.segments.map((points, index) => {
-                  const d = points
-                    .map(
-                      (p, i) =>
-                        `${i === 0 ? 'M' : 'L'} ${x(Date.parse(p.timestamp)).toFixed(1)} ${y(p.value!).toFixed(1)}`
-                    )
-                    .join(' ');
+                  const coords: Array<[number, number]> = points.map((p) => [
+                    x(Date.parse(p.timestamp)),
+                    y(p.value!),
+                  ]);
+                  const d = smooth
+                    ? buildSmoothPath(coords)
+                    : coords
+                        .map(([px, py], i) => `${i === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`)
+                        .join(' ');
                   const a = points[0]!,
                     b = points.at(-1)!;
                   return (
@@ -363,7 +394,12 @@ export const MeasurementChart: React.FC<MeasurementChartProps> = ({
               className="chart-time-tooltip"
               style={{ left: `${Math.max(15, Math.min(85, (x(cursorTime) / svgWidth) * 100))}%` }}
             >
-              {timeLabel(cursorTime)}
+              <span>{timeLabel(cursorTime)}</span>
+              {visible[0] && pointAt(visible[0], cursorTime)?.value != null && (
+                <span style={{ marginLeft: 8, color: '#762B40' }}>
+                  {format(pointAt(visible[0], cursorTime)!.value!)} {visible[0].unit}
+                </span>
+              )}
             </div>
           )}
         </div>

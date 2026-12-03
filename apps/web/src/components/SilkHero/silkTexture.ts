@@ -212,22 +212,26 @@ export function paintSilkHeroTexture(
   metrics: SilkHeroLayoutMetrics,
   heroImg: HTMLImageElement | null,
   hoveredId: string | null
-): void {
+): boolean {
   const { containerWidth, containerHeight } = metrics;
-  if (containerWidth <= 0 || containerHeight <= 0) return;
+  if (containerWidth <= 0 || containerHeight <= 0) return false;
 
-  const targetWidth = Math.min(2048, Math.max(1024, Math.round(containerWidth * 1.6)));
+  const targetWidth = Math.min(3072, Math.max(1280, Math.round(containerWidth * 2.2)));
   const scale = targetWidth / containerWidth;
   const targetHeight = Math.max(640, Math.round(containerHeight * scale));
 
+  let resized = false;
   if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
     canvas.width = targetWidth;
     canvas.height = targetHeight;
+    resized = true;
   }
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return false;
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, targetWidth, targetHeight);
   ctx.save();
   ctx.scale(scale, scale);
 
@@ -529,6 +533,7 @@ export function paintSilkHeroTexture(
   }
 
   ctx.restore();
+  return resized;
 }
 
 /**

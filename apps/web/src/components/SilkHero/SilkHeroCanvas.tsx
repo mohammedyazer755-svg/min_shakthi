@@ -43,6 +43,8 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sheetTextureRef = useRef<THREE.CanvasTexture | null>(null);
+  const materialRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
+  const maxAnisotropyRef = useRef<number>(4);
   const pavilionImgRef = useRef<HTMLImageElement | null>(null);
 
   const isPausedRef = useRef(isPaused);
@@ -65,8 +67,30 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     const metrics = measureLayoutRef.current();
     if (!metrics) return;
 
-    paintSilkHeroTexture(texCanvas, metrics, pavilionImgRef.current, hoveredIdRef.current);
-    sheetTex.needsUpdate = true;
+    const resized = paintSilkHeroTexture(
+      texCanvas,
+      metrics,
+      pavilionImgRef.current,
+      hoveredIdRef.current
+    );
+
+    if (resized && materialRef.current) {
+      // Recreate CanvasTexture when dimensions change so WebGL2 immutable storage never blanks out.
+      const nextTex = new THREE.CanvasTexture(texCanvas);
+      nextTex.colorSpace = THREE.SRGBColorSpace;
+      nextTex.anisotropy = maxAnisotropyRef.current;
+      nextTex.generateMipmaps = false;
+      nextTex.minFilter = THREE.LinearFilter;
+      nextTex.magFilter = THREE.LinearFilter;
+      nextTex.needsUpdate = true;
+
+      materialRef.current.map = nextTex;
+      materialRef.current.needsUpdate = true;
+      sheetTex.dispose();
+      sheetTextureRef.current = nextTex;
+    } else {
+      sheetTex.needsUpdate = true;
+    }
   }, []);
 
   // Repaint texture when hovered button state changes
@@ -132,8 +156,10 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
 
     const sheetTexture = new THREE.CanvasTexture(texCanvas);
     sheetTexture.colorSpace = THREE.SRGBColorSpace;
-    sheetTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    sheetTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    maxAnisotropyRef.current = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    sheetTexture.anisotropy = maxAnisotropyRef.current;
+    sheetTexture.generateMipmaps = false;
+    sheetTexture.minFilter = THREE.LinearFilter;
     sheetTexture.magFilter = THREE.LinearFilter;
     sheetTextureRef.current = sheetTexture;
 
@@ -160,14 +186,15 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     const material = new THREE.MeshPhysicalMaterial({
       map: sheetTexture,
       bumpMap: weaveBump,
-      bumpScale: 0.0014,
-      roughness: 0.38,
+      bumpScale: 0.0007,
+      roughness: 0.36,
       metalness: 0.0,
-      sheen: 0.78,
-      sheenRoughness: 0.3,
-      sheenColor: new THREE.Color('#FFFBF7'),
+      sheen: 0.72,
+      sheenRoughness: 0.28,
+      sheenColor: new THREE.Color('#FFFFFF'),
       side: THREE.DoubleSide,
     });
+    materialRef.current = material;
 
     const clothMesh = new THREE.Mesh(geometry, material);
     clothMesh.castShadow = true;
@@ -178,21 +205,21 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
     const shadowWallGeom = new THREE.PlaneGeometry(12, 8);
     const shadowWallMat = new THREE.ShadowMaterial({
       color: new THREE.Color('#2A0812'),
-      opacity: 0.36,
+      opacity: 0.32,
     });
     const shadowWall = new THREE.Mesh(shadowWallGeom, shadowWallMat);
     shadowWall.position.z = -0.34;
     shadowWall.receiveShadow = true;
     scene.add(shadowWall);
 
-    // Balanced studio lighting preserving luminous #FFF4E9 warm ivory and #801D38 burgundy
-    const ambientLight = new THREE.AmbientLight('#FFF7EE', 0.34);
+    // Balanced studio lighting preserving crisp luminous #FFF4E9 warm ivory
+    const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.42);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight('#FFFBF6', '#9D5160', 1.25);
+    const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#C6A3AA', 1.38);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight('#FFF9F3', 1.85);
+    const keyLight = new THREE.DirectionalLight('#FFFDF9', 1.72);
     keyLight.position.set(-2.3, 1.9, 2.9);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -256,9 +283,15 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
           width: clothWorldW,
           height: clothWorldH,
         });
+        sim.step(1 / 60);
+        const posAttr = geometry.attributes['position'] as THREE.BufferAttribute;
+        (posAttr.array as Float32Array).set(sim.pos);
+        posAttr.needsUpdate = true;
+        geometry.computeVertexNormals();
       }
 
       repaintTexture();
+      renderer.render(scene, camera);
     };
 
     const handleFontsLoaded = () => {
@@ -465,7 +498,9 @@ export const SilkHeroCanvas: React.FC<SilkHeroCanvasProps> = ({
 
       geometry.dispose();
       material.dispose();
-      sheetTexture.dispose();
+      materialRef.current = null;
+      sheetTextureRef.current?.dispose();
+      sheetTextureRef.current = null;
       weaveBump.dispose();
       shadowWallGeom.dispose();
       shadowWallMat.dispose();

@@ -40,14 +40,14 @@
 .silk-studio-stage {
   position: relative;
   width: 100%;
-  min-height: clamp(560px, 82vh, 760px);
-  padding: 12px 28px 40px;
+  min-height: clamp(560px, 82vh, 780px);
+  padding: 8px 18px 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   background:
-    radial-gradient(ellipse 72% 60% at 50% 24%, rgba(168, 42, 76, 0.42) 0%, transparent 72%),
+    radial-gradient(ellipse 76% 62% at 50% 24%, rgba(168, 42, 76, 0.38) 0%, transparent 72%),
     linear-gradient(180deg, #6B162E 0%, #801D38 42%, #521022 100%);
   overflow: hidden;
   user-select: none;
@@ -90,9 +90,9 @@
   position: relative;
   z-index: 3;
   width: 100%;
-  max-width: 1260px;
-  min-height: clamp(520px, 72vh, 690px);
-  padding: 0 48px 36px;
+  max-width: 1440px;
+  min-height: clamp(520px, 74vh, 700px);
+  padding: 0 56px 36px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -428,8 +428,8 @@
 .silk-studio-controls {
   position: relative;
   z-index: 5;
-  width: min(1260px, 100%);
-  margin-top: 12px;
+  width: min(1440px, 100%);
+  margin-top: 10px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -476,9 +476,9 @@
 }
 
 .landing-section {
-  width: min(1260px, calc(100% - 56px));
+  width: min(1440px, calc(100% - 36px));
   margin: 0 auto;
-  padding: 76px 48px;
+  padding: 76px 56px;
 }
 
 .landing-section-ruled {
@@ -720,9 +720,9 @@
 
 /* ── Closing Editorial Call to Action ── */
 .landing-cta-section {
-  width: min(1260px, calc(100% - 56px));
+  width: min(1440px, calc(100% - 36px));
   margin: 0 auto;
-  padding: 12px 48px 84px;
+  padding: 12px 56px 84px;
 }
 
 .landing-cta-card {
@@ -795,9 +795,9 @@
 }
 
 .landing-footer-inner {
-  width: min(1260px, calc(100% - 56px));
+  width: min(1440px, calc(100% - 36px));
   margin: 0 auto;
-  padding: 0 48px;
+  padding: 0 56px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
