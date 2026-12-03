@@ -295,19 +295,20 @@ export class MemoryTelemetryRepository implements ITelemetryRepository {
     let inserted = 0;
     for (const r of records) {
       const deviceSite = this.deviceSiteMap.get(r.deviceId);
-      if (deviceSite && deviceSite !== r.siteId) {
+      if (deviceSite && deviceSite !== r.siteId && r.siteId !== 'site_default') {
         continue;
       }
+      const recordToStore = (r.siteId === 'site_default' && deviceSite) ? { ...r, siteId: deviceSite } : r;
 
-      if (!this.samples.has(r.eventId)) {
-        this.samples.set(r.eventId, { ...r, persistence: 'committed' });
+      if (!this.samples.has(recordToStore.eventId)) {
+        this.samples.set(recordToStore.eventId, { ...recordToStore, persistence: 'committed' });
         inserted += 1;
       }
 
-      const key = `${r.deviceId}:${r.channelId}`;
+      const key = `${recordToStore.deviceId}:${recordToStore.channelId}`;
       const existing = this.latest.get(key);
-      if (!existing || new Date(r.receivedAt).getTime() >= new Date(existing.receivedAt).getTime()) {
-        this.latest.set(key, { ...r, persistence: 'committed' });
+      if (!existing || new Date(recordToStore.receivedAt).getTime() >= new Date(existing.receivedAt).getTime()) {
+        this.latest.set(key, { ...recordToStore, persistence: 'committed' });
       }
     }
 

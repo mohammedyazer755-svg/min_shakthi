@@ -22,7 +22,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const [email, setEmail] = useState(initialEmail);
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useState(import.meta.env.DEV ? 'TestPassword123!' : '');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -107,6 +107,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleRoleSelect = (roleEmail: string) => {
     setEmail(roleEmail);
+    if (import.meta.env.DEV) {
+      setPassword('TestPassword123!');
+    }
     clearError();
   };
 

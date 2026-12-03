@@ -12,7 +12,7 @@ export interface SignInProps {
 export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
   const { login, error, clearError } = useAuth();
   const [email, setEmail] = useState('admin@minsakthi.local');
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useState(import.meta.env.DEV ? 'TestPassword123!' : '');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -26,6 +26,9 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
 
   const handlePrefill = (roleEmail: string) => {
     setEmail(roleEmail);
+    if (import.meta.env.DEV) {
+      setPassword('TestPassword123!');
+    }
     clearError();
   };
 

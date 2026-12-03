@@ -16,6 +16,8 @@
   },
   "scripts": {
     "dev": "node scripts/runner.js dev",
+    "dev:server": "node scripts/runner.js dev:server",
+    "dev:web": "node scripts/runner.js dev:web",
     "lint": "node scripts/runner.js lint",
     "typecheck": "node scripts/runner.js typecheck",
     "build": "node scripts/runner.js build",

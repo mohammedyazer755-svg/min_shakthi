@@ -56,6 +56,9 @@ export class DeviceRegistry {
       mappings: [
         { rawChannelId: 'channel0', displaySlot: 1, label: 'Feeder Incomer', enabled: true },
         { rawChannelId: 'channel1', displaySlot: 2, label: 'Lighting', enabled: true },
+        { rawChannelId: 'channel2', displaySlot: 3, label: 'Auxiliary', enabled: true },
+        { rawChannelId: 'channel3', displaySlot: 4, label: 'Cooling', enabled: true },
+        { rawChannelId: 'channel4', displaySlot: 5, label: 'Ventilation', enabled: true },
       ],
     });
   }
