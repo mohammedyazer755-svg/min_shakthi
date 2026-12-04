@@ -18,7 +18,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   initialEmail = '',
 }) => {
-  const { login, register, challenge, cancelChallenge, error, clearError } = useAuth();
+  const { login, register, challenge, pendingApproval, cancelChallenge, error, clearError } = useAuth();
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const [mode, setMode] = useState<'login' | 'register' | 'pending'>('login');
@@ -208,12 +208,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           onSuccess={() => { onClose(); onSuccess?.(); }}
           onPending={() => setMode('pending')}
           onBack={() => { void cancelChallenge(); setPassword(''); setMode('login'); window.setTimeout(() => dialogRef.current?.querySelector<HTMLInputElement>('#signin-email')?.focus(), 0); }}
-        /> : mode === 'pending' ? <div className="auth-otp-stage auth-pending-state" role="status">
+        /> : pendingApproval || mode === 'pending' ? <div className="auth-otp-stage auth-pending-state" role="status">
           <div className="auth-brand-kicker">MIN-SAKTHI</div>
           <ShieldCheck className="auth-security-icon" size={40} aria-hidden="true" />
           <h2 id="auth-modal-title" className="auth-main-heading">Email verified.</h2>
           <p id="auth-modal-description" className="auth-sub-text">Your account is awaiting organization approval. Your administrator must approve access before you can sign in.</p>
-          <button type="button" className="auth-text-btn" onClick={() => setMode('login')}>Back to Sign In</button>
+          <button type="button" className="auth-text-btn" onClick={() => { void cancelChallenge(); setMode('login'); }}>Back to Sign In</button>
         </div> : <>
         {/* Modal Header with MIN-SAKTHI Editorial Serif Typography */}
         <div className="auth-header-wrapper">

@@ -64,6 +64,9 @@ export function createAuthRouter(authService: AuthService): Router {
           const { challengeToken,...body } = result;
           res.cookie(challengeCookie,challengeToken,{ ...cookieOptions,maxAge:15*60*1000 });
           res.status(202).json(body);
+        } else if ('pendingApproval' in result) {
+          res.clearCookie(challengeCookie,cookieOptions);
+          res.json(result);
         } else sendSession(res,result);
       } catch (error) { fail(res,error); }
     });

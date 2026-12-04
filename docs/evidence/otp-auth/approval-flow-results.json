@@ -1,0 +1,11 @@
+{
+  "scope": "Verified pending-account login, administrator approval, and README media",
+  "targetedTests": { "passed": 121, "failed": 0, "note": "115 scoped tests passed; six PostgreSQL cases passed after restarting the disposable local database" },
+  "browserChecks": { "passed": 25, "failed": 0, "browser": "Chrome 158.0.8127.89" },
+  "approvalFlow": "Email verification -> persistent pending status without repeat OTP -> trusted organization administrator approves viewer -> login OTP -> dashboard -> session restoration",
+  "security": "Pending members receive no authenticated session; approval remains restricted to organization administrators",
+  "productionBuild": "passed",
+  "cloudBundle": "passed",
+  "modifiedFileLint": "passed, zero warnings",
+  "readmeMedia": { "screenshots": 6, "video": "docs/media/readme/silk-cloth-demo.mp4", "codec": "H.264", "width": 1440, "height": 1000, "durationSeconds": 13.708333, "confirmedClothDrags": 2, "animatedPreview": "docs/media/readme/silk-cloth-preview.gif" }
+}

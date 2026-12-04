@@ -11,7 +11,7 @@ export interface SignInProps {
 }
 
 export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
-  const { login, challenge, cancelChallenge, error, clearError } = useAuth();
+  const { login, challenge, pendingApproval, cancelChallenge, error, clearError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -36,7 +36,7 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
     { label: 'Viewer', email: 'viewer@minsakthi.local', color: '#38bdf8' },
   ];
 
-  if (challenge) return <AuthModal isOpen onClose={() => { void cancelChallenge(); }} onSuccess={onSuccess} initialEmail={email} />;
+  if (challenge || pendingApproval) return <AuthModal isOpen onClose={() => { void cancelChallenge(); }} onSuccess={onSuccess} initialEmail={email} />;
 
   return (
     <div

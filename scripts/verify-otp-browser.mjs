@@ -31,7 +31,8 @@ const repo = new PostgresTelemetryRepository(databaseUrl.href);
 const siteId = crypto.randomUUID();
 const password = crypto.randomBytes(20).toString('base64');
 const mailbox = new Map();
-const auth = new AuthService(repo,{ secret:crypto.randomBytes(32).toString('hex'),sendEmail:async (email,code) => { mailbox.set(email,code); } });
+let mailDeliveryCount = 0;
+const auth = new AuthService(repo,{ secret:crypto.randomBytes(32).toString('hex'),sendEmail:async (email,code) => { mailbox.set(email,code); ++mailDeliveryCount; } });
 let browser;
 let server;
 let sockets;
@@ -42,6 +43,11 @@ try {
     await repo.pool.query(await fs.readFile(path.join('packages/db/migrations',file),'utf8'));
   }
   await repo.pool.query('INSERT INTO sites(id,name) VALUES($1,$2)',[siteId,'Min-Sakthi QA']);
+  const deviceId = crypto.randomUUID();
+  await repo.pool.query("INSERT INTO devices(id,site_id,raw_device_id) VALUES($1,$2,'prototype1')",[deviceId,siteId]);
+  for (const [rawChannelId,slot,label] of [['channel1',1,'Main Phase A'],['channel2',2,'Secondary Feed']]) {
+    await repo.pool.query('INSERT INTO device_channels(device_id,raw_channel_id,display_slot,label) VALUES($1,$2,$3,$4)',[deviceId,rawChannelId,slot,label]);
+  }
   for (const [email,role] of [['member@acme.energy','viewer'],['administrator@acme.energy','admin']]) {
     const id = crypto.randomUUID();
     await repo.pool.query('INSERT INTO users(id,normalized_email,password_hash,display_name) VALUES($1,$2,$3,$4)',[id,email,hashPassword(password),'QA Member']);
@@ -59,7 +65,7 @@ try {
   sockets = new RealtimeSocketServer(server,auth,repo,undefined,[base]);
   browser = await chromium.launch({ executablePath:process.env.OTP_QA_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   const errors = [];
-  async function newPage(viewport, reducedMotion = 'no-preference') {
+  async function newPage(viewport, reducedMotion = 'reduce') {
     const context = await browser.newContext({ viewport,reducedMotion,deviceScaleFactor:1 });
     const page = await context.newPage(); page.on('pageerror',error => errors.push(error.message));
     await page.goto(`${base}/overview?view=workspace`);
@@ -188,10 +194,40 @@ try {
   await signup.page.screenshot({ path:path.join(output,'pending-mobile.png') });
   assert.equal((await signup.context.request.get(`${base}/api/v1/me`)).status(),401);
   checked('New account verification shows pending approval and cannot access protected APIs');
+  await signup.page.getByRole('button',{ name:'Back to Sign In',exact:true }).click();
+  const deliveryCount = mailDeliveryCount;
+  await signIn(signup.page,'new.member@acme.energy');
+  await signup.page.getByText('Email verified.',{ exact:true }).waitFor();
+  assert.equal(await signup.page.locator('.auth-otp-digit').count(),0);
+  assert.equal(mailDeliveryCount,deliveryCount);
+  checked('Verified pending account sign-in shows approval status without another OTP loop');
+
+  const review = await newPage({ width:1440,height:1000 },'reduce');
+  await signIn(review.page,'administrator@acme.energy');
+  await review.page.locator('.overview-dashboard').waitFor();
+  await review.page.evaluate(() => window.scrollTo(0,0));
+  await review.page.waitForTimeout(1200);
+  await review.page.screenshot({ path:path.join(output,'dashboard-desktop.png') });
+  await review.page.goto(`${base}/settings`);
+  await review.page.getByRole('heading',{ name:'Account approvals',exact:true }).waitFor();
+  await review.page.getByRole('button',{ name:'Approve New Member as viewer' }).waitFor();
+  await review.page.screenshot({ path:path.join(output,'account-approvals-desktop.png') });
+  await review.page.getByRole('button',{ name:'Approve New Member as viewer' }).click();
+  await review.page.getByText('New Member can now sign in with email verification.',{ exact:true }).waitFor();
+  checked('Trusted organization administrator approves a verified member through Settings');
+  await signup.page.getByRole('button',{ name:'Back to Sign In',exact:true }).click();
+  await signIn(signup.page,'new.member@acme.energy');
+  await signup.page.locator('.auth-otp-digit').first().waitFor();
+  await paste(signup.page,mailbox.get('new.member@acme.energy'));
+  await signup.page.getByRole('button',{ name:'Verify & Continue' }).click();
+  await signup.page.locator('.overview-dashboard').waitFor();
+  await signup.page.reload(); await signup.page.locator('.overview-dashboard').waitFor();
+  checked('Approved member completes login OTP, enters the dashboard and restores their session');
+  await review.context.close();
   await signup.context.close();
   assert.deepEqual(errors,[],'No uncaught browser errors');
   checked('No uncaught browser errors');
-  await fs.writeFile(path.join(output,'browser-results.json'),JSON.stringify({ browser:await browser.version(),checks,mailDelivery:'Test-only in-memory mail capture; real production sender not configured',database:'Isolated local PostgreSQL; all migrations applied' },null,2)+'\n');
+  await fs.writeFile(path.join(output,'browser-results.json'),JSON.stringify({ browser:await browser.version(),checks,mailDelivery:'Injected local mail capture; no external email sent during this QA run',database:'Isolated local PostgreSQL; all migrations applied' },null,2)+'\n');
 } finally {
   await browser?.close(); await sockets?.close();
   if (server?.listening) await new Promise(resolve => server.close(resolve));

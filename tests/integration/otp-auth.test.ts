@@ -194,9 +194,28 @@ describe('OTP authentication security and lifecycle', () => {
     const create = vi.spyOn(repo,'createSession');
     const res = await post('register',data); cookie = res.headers.get('set-cookie')?.match(/authChallenge=([^;]+)/)?.[0] ?? '';
     await post('otp/verify',{ code:mailbox.get(data.email) });
-    await login(data.email,data.password); const second = await post('otp/verify',{ code:mailbox.get(data.email) });
+    sendEmail.mockClear();
+    const second = await login(data.email,data.password);
     expect(await second.json()).toEqual({ pendingApproval:true }); expect(create).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(second.headers.get('set-cookie')).not.toContain('refreshToken=');
     expect((await fetch(`${base}/api/v1/me`,{ headers:{ Cookie:cookie } })).status).toBe(401);
+  });
+  it('an administrator approves a verified account through the API, then password and OTP create a viewer session', async () => {
+    const data = { email:'approved@example.test',password:'New account password 7!',displayName:'Approved Member',siteId:TEST_SITES.default.id };
+    const registration = await post('register',data);
+    cookie = registration.headers.get('set-cookie')?.match(/authChallenge=([^;]+)/)?.[0] ?? '';
+    await post('otp/verify',{ code:mailbox.get(data.email) });
+    const pending = await repo.getUserByEmail(data.email);
+    const adminLogin = await login(TEST_USERS.admin.email); const admin = await adminLogin.json();
+    const approved = await post(`accounts/${pending!.id}/approve`,{},'',{ Authorization:`Bearer ${admin.accessToken}` });
+    expect(approved.status).toBe(200);
+    const challenge = await login(data.email,data.password); expect(challenge.status).toBe(202);
+    expect((await challenge.json()).purpose).toBe('login');
+    const verified = await post('otp/verify',{ code:mailbox.get(data.email) });
+    const session = await verified.json();
+    expect(verified.status).toBe(200); expect(session.user.role).toBe('viewer');
+    expect((await fetch(`${base}/api/v1/me`,{ headers:{ Authorization:`Bearer ${session.accessToken}` } })).status).toBe(200);
   });
   it('a registration delivery failure can recover by authenticating with the original password', async () => {
     const data = { email:'retry@example.test',password:'New account password 7!',displayName:'Retry Member',siteId:TEST_SITES.default.id };

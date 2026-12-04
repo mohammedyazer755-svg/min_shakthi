@@ -1,0 +1,12 @@
+{
+  "source": "https://min-shakthi.vercel.app",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "confirmedDrags": 2,
+  "durationSeconds": 13.688000000000002,
+  "motion": "Real WebGL pointer dragging and release; simulation source and timing unchanged",
+  "video": "silk-cloth-demo.mp4",
+  "preview": "silk-cloth-preview.gif"
+}

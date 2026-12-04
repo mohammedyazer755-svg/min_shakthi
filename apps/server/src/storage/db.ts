@@ -122,6 +122,7 @@ export interface ITelemetryRepository {
   createPendingAccount(user: DbUser, siteId: string): Promise<boolean>;
   verifyPendingEmail(userId: string): Promise<void>;
   isPendingAccount(userId: string): Promise<boolean>;
+  getPendingAccountStatus(userId: string): Promise<'unverified' | 'verified' | null>;
   approvePendingAccount(userId: string, siteId: string, actorId: string): Promise<boolean>;
   listPendingAccounts(siteId: string): Promise<PendingAccount[]>;
   getUserById(id: string): Promise<DbUser | null>;
@@ -214,6 +215,10 @@ export interface ITelemetryRepository {
 export class MemoryTelemetryRepository implements ITelemetryRepository {
   private accountRequests = new Map<string, { siteId: string; verified: boolean }>();
   async isPendingAccount(userId: string): Promise<boolean> { return this.accountRequests.has(userId); }
+  async getPendingAccountStatus(userId: string): Promise<'unverified' | 'verified' | null> {
+    const request = this.accountRequests.get(userId);
+    return request ? (request.verified ? 'verified' : 'unverified') : null;
+  }
   async listPendingAccounts(siteId: string): Promise<PendingAccount[]> {
     const result: PendingAccount[] = [];
     for (const [userId,request] of this.accountRequests) {

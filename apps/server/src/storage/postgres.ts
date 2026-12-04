@@ -96,6 +96,10 @@ export class PostgresTelemetryRepository implements ITelemetryRepository {
     const { rows } = await this.query('SELECT user_id FROM account_requests WHERE user_id=$1 AND approved_at IS NULL', [userId]);
     return rows.length > 0;
   }
+  async getPendingAccountStatus(userId: string): Promise<'unverified' | 'verified' | null> {
+    const { rows } = await this.query<{ verified: boolean }>('SELECT (email_verified_at IS NOT NULL) AS verified FROM account_requests WHERE user_id=$1 AND approved_at IS NULL', [userId]);
+    return rows[0] ? (rows[0].verified ? 'verified' : 'unverified') : null;
+  }
   async listPendingAccounts(siteId: string): Promise<PendingAccount[]> {
     const { rows } = await this.query<PendingAccount>(`SELECT u.id AS "userId",u.normalized_email AS email,
       u.display_name AS "displayName",(r.email_verified_at IS NOT NULL) AS "emailVerified"

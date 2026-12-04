@@ -142,7 +142,9 @@ export class AuthService {
     if (!user || !valid) throw new Error('INVALID_CREDENTIALS');
     if (user.disabledAt) {
       // A registration with failed initial delivery can restart email verification with its password.
-      if (await this.repo.isPendingAccount(user.id)) return this.beginChallenge(user.id,user.email,'register');
+      const approval = await this.repo.getPendingAccountStatus(user.id);
+      if (approval === 'verified') return { pendingApproval:true as const };
+      if (approval === 'unverified') return this.beginChallenge(user.id,user.email,'register');
       throw new Error('INVALID_CREDENTIALS');
     }
     const membership = await this.repo.getUserDefaultSite(user.id);

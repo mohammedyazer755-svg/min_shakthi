@@ -88,13 +88,17 @@ describe.skipIf(!databaseUrl)('PostgreSQL OTP persistence, locks and approval tr
     const result = await auth.register({ email:'new@example.test',password,displayName:'New QA Member',siteId });
     const pending = await second.getUserByEmail('new@example.test');
     expect(pending?.disabledAt).toBeTruthy();
+    expect(await second.getPendingAccountStatus(pending!.id)).toBe('unverified');
     expect(await other.listPendingAccounts(siteId)).toEqual([expect.objectContaining({ email:'new@example.test',emailVerified:false })]);
     expect(await other.approveAccount(pending!.id,siteId,adminId)).toBe(false);
     expect(await other.verifyChallenge(result.challengeToken,mailbox.get('new@example.test')!)).toEqual({ pendingApproval:true });
+    expect(await second.getPendingAccountStatus(pending!.id)).toBe('verified');
+    expect(await other.login({ email:'new@example.test',password })).toEqual({ pendingApproval:true });
     const outcomes = await Promise.all([auth.approveAccount(pending!.id,siteId,adminId),other.approveAccount(pending!.id,siteId,adminId)]);
     expect(outcomes.filter(Boolean)).toHaveLength(1);
     expect((await second.getUserDefaultSite(pending!.id))?.role).toBe('viewer');
     expect((await second.getUserById(pending!.id))?.disabledAt).toBeNull();
+    expect(await second.getPendingAccountStatus(pending!.id)).toBeNull();
     expect(await other.listPendingAccounts(siteId)).toEqual([]);
     expect((await second.pool.query("SELECT * FROM audit_log WHERE action='account.approved'")).rowCount).toBe(1);
   });

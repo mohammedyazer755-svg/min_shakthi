@@ -9,6 +9,7 @@ interface AuthContextType {
   error: string | null;
   login: (email: string, pass: string) => Promise<boolean>;
   challenge: OtpChallengeResponse | null;
+  pendingApproval: boolean;
   register: (data: RegisterRequest) => Promise<boolean>;
   verifyOtp: (code: string, onVerified?: () => void) => Promise<'authenticated' | 'pending' | false>;
   resendOtp: () => Promise<boolean>;
@@ -26,6 +27,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [error, setError] = useState<string | null>(null);
 
   const [challenge, setChallenge] = useState<OtpChallengeResponse | null>(null);
+  const [pendingApproval, setPendingApproval] = useState(false);
   const operation = useRef(0);
   const clearError = useCallback(() => setError(null), []);
 
@@ -95,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   },[]);
 
   const acceptSession = useCallback((data: LoginResponse) => {
+    setPendingApproval(false);
     setChallenge(null);
     setAccessToken(data.accessToken);
     setUser(data.user);
@@ -104,9 +107,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const startAuthentication = useCallback(async (path: string, body: unknown): Promise<boolean> => {
     const id = ++operation.current;
     setError(null);
+    setPendingApproval(false);
     try {
       const data = await request(path,body);
       if (id !== operation.current) return false;
+      if (data.pendingApproval) { setChallenge(null); setPendingApproval(true); return false; }
       if (data.requiresOtp) { setChallenge(data); return false; }
       acceptSession(data);
       return true;
@@ -124,7 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const data = await request('otp/verify',{ code });
       if (id !== operation.current) return false;
-      if (data.pendingApproval) { setChallenge(null); return 'pending'; }
+      if (data.pendingApproval) { setChallenge(null); setPendingApproval(true); return 'pending'; }
       onVerified?.();
       await new Promise(resolve => window.setTimeout(resolve, 450));
       if (id !== operation.current) return false;
@@ -144,6 +149,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cancelChallenge = useCallback(async () => {
     ++operation.current;
     setChallenge(null); setError(null);
+    setPendingApproval(false);
     try { await request('otp/cancel'); } catch { /* The challenge still expires server-side. */ }
   },[request]);
 
@@ -156,6 +162,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       ++operation.current;
       setChallenge(null);
+      setPendingApproval(false);
       setAccessToken(null);
       setUser(null);
       setStatus('unauthenticated');
@@ -171,6 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         error,
         login,
         challenge,
+        pendingApproval,
         register,
         verifyOtp,
         resendOtp,

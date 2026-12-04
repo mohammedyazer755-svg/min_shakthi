@@ -3,6 +3,7 @@ import { Button } from '../components';
 import { useAuth } from '../auth/AuthContext';
 import { useReducedMotion, type AnimationPreference } from '../motion';
 import { API_BASE } from '../api';
+import { AccountApprovals } from '../components/Auth/AccountApprovals';
 import {
   Settings as SettingsIcon,
   User,
@@ -241,6 +242,8 @@ export const Settings: React.FC = () => {
           <span>Sign Out</span>
         </Button>
       </div>
+
+      {isAdmin && <AccountApprovals />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Account Profile & Preferences */}

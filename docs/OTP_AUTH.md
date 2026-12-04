@@ -28,7 +28,7 @@ flowchart TD
     W --> A
 ```
 
-Changing email cancels the challenge, clears the password, and returns to password authentication. A challenge cannot be transferred to another account. Pending registrations can restart verification with their original email and password after delivery failure; this never grants a session.
+Changing email cancels the challenge, clears the password, and returns to password authentication. A challenge cannot be transferred to another account. Unverified registrations can restart email verification with their original password after delivery failure. Once email is verified, subsequent password login shows the pending approval state without sending another OTP or creating a session. Approval must precede the normal member login flow.
 
 ## Email and server configuration
 
@@ -93,7 +93,7 @@ Existing sessions are deliberately preserved. If a rollout policy requires every
 
 The registration form accepts a name, email, password of at least 12 characters, and an organization ID supplied by the administrator. The backend validates that the organization exists, stores a disabled user, and creates an account request without any membership. The request schema rejects role, approval, or other unexpected fields. Email verification marks only the account request; it does not enable the user.
 
-An authenticated administrator can review up to the 100 newest pending requests for their current organization with `GET /api/v1/auth/accounts/pending`, then approve a verified request with `POST /api/v1/auth/accounts/:userId/approve`. Both endpoints require the administrator's existing bearer session. Approval atomically inserts a `viewer` membership, enables the account, records the approving administrator, and writes `account.approved` to the existing audit log. Cross-organization and non-administrator approval are rejected. Administrative review uses these endpoints; no dashboard design was changed to add an approval panel.
+An authenticated administrator can open **Settings → Account approvals** to review their organization's requests and approve a verified email for viewer access. The panel uses `GET /api/v1/auth/accounts/pending` and `POST /api/v1/auth/accounts/:userId/approve`; both require the existing administrator bearer session. Approval atomically inserts a `viewer` membership, enables the account, records the approving administrator, and writes `account.approved` to the existing audit log. Cross-organization and non-administrator approval are rejected. The main energy dashboard remains unchanged; the new administrative panel follows the existing Settings styles.
 
 ## Browser evidence
 
@@ -128,7 +128,7 @@ The passing security tests cover administrator login and mandatory administrator
 
 The existing MQTT integration, parser/protocol, persistence, organization authorization, and silk-cloth tests pass. MQTT credentials, topics, schemas, ingestion, device permissions, energy calculations, and animation source were not changed. A live production broker connection and physical ESP32 telemetry were outside the local regression test; the MQTT suite uses its isolated test broker.
 
-The build retains Vite's existing advisory about a silk animation chunk exceeding 500 kB. It does not prevent the production build. External email delivery remains unverified until a real sender and key are configured.
+The build retains Vite's existing advisory about a silk animation chunk exceeding 500 kB. It does not prevent the production build. The production Gmail SMTP connection has since passed the release authentication check, and the project owner confirmed receipt and verification of a real registration OTP.
 
 ## Reproducing verification
 

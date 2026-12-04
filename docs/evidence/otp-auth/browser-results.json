@@ -1,5 +1,5 @@
 {
-  "browser": "158.0.8127.38",
+  "browser": "158.0.8127.89",
   "checks": [
     "Desktop login responsive bounds",
     "Production bundle blocks direct dashboard and workspace preview URL before authentication",
@@ -22,8 +22,11 @@
     "Mobile registration responsive bounds",
     "Reduced-motion preference disables verification transition",
     "New account verification shows pending approval and cannot access protected APIs",
+    "Verified pending account sign-in shows approval status without another OTP loop",
+    "Trusted organization administrator approves a verified member through Settings",
+    "Approved member completes login OTP, enters the dashboard and restores their session",
     "No uncaught browser errors"
   ],
-  "mailDelivery": "Test-only in-memory mail capture; real production sender not configured",
+  "mailDelivery": "Injected local mail capture; no external email sent during this QA run",
   "database": "Isolated local PostgreSQL; all migrations applied"
 }
