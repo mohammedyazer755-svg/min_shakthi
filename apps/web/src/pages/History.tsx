@@ -56,6 +56,8 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
   const [timeRange, setTimeRange] = useState<'1h' | '24h' | '7d'>('24h');
   const [pageSize, setPageSize] = useState<number>(25);
   const [page, setPage] = useState<number>(1);
+  const [pageInput, setPageInput] = useState<string>('1');
+  const [pageError, setPageError] = useState<string | null>(null);
   const [samples, setSamples] = useState<TelemetryPayload[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [cutoff, setCutoff] = useState<string>('');
@@ -168,6 +170,27 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
   };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  useEffect(() => {
+    setPageInput(String(page));
+    setPageError(null);
+  }, [page, totalPages]);
+
+  const handlePageJump = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (loading || total === 0) return;
+
+    const value = pageInput.trim();
+    const nextPage = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(nextPage) || nextPage < 1 || nextPage > totalPages) {
+      setPageError(`Enter a page between 1 and ${totalPages.toLocaleString()}.`);
+      return;
+    }
+
+    setPageError(null);
+    setPageInput(String(nextPage));
+    setPage(nextPage);
+  };
 
   return (
     <div className="space-y-6">
@@ -470,52 +493,115 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
             background: 'var(--canvas)',
             borderTop: '1px solid var(--border)',
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: 12,
             fontSize: 12,
             color: 'var(--text-secondary)',
           }}
         >
           <span>{`Showing ${samples.length > 0 ? (page - 1) * pageSize + 1 : 0} to ${Math.min(page * pageSize, total)} of ${total} records`}</span>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1 || loading}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--surface)',
-                color: 'var(--text-primary)',
-                cursor: page <= 1 || loading ? 'not-allowed' : 'pointer',
-                opacity: page <= 1 || loading ? 0.4 : 1,
-              }}
-              title="Previous Page"
-            >
-              <ChevronLeft style={{ width: 14, height: 14 }} />
-            </button>
-            <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
-              {`${page} / ${totalPages}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages || loading}
-              style={{
-                padding: '4px 8px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--surface)',
-                color: 'var(--text-primary)',
-                cursor: page >= totalPages || loading ? 'not-allowed' : 'pointer',
-                opacity: page >= totalPages || loading ? 0.4 : 1,
-              }}
-              title="Next Page"
-            >
-              <ChevronRight style={{ width: 14, height: 14 }} />
-            </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div role="group" aria-label="History pagination" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+                style={{
+                  padding: '4px 8px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface)',
+                  color: 'var(--text-primary)',
+                  cursor: page <= 1 || loading ? 'not-allowed' : 'pointer',
+                  opacity: page <= 1 || loading ? 0.4 : 1,
+                }}
+                title="Previous Page"
+              >
+                <ChevronLeft style={{ width: 14, height: 14 }} />
+              </button>
+              <form onSubmit={handlePageJump} noValidate style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <label htmlFor="history-page" className="sr-only">Page number</label>
+                <input
+                  id="history-page"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={pageInput}
+                  onChange={(event) => {
+                    setPageInput(event.target.value);
+                    setPageError(null);
+                  }}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      setPageInput(String(page));
+                      setPageError(null);
+                    }
+                  }}
+                  disabled={loading || total === 0}
+                  aria-invalid={!!pageError}
+                  aria-describedby={pageError ? 'history-page-error' : 'history-page-help'}
+                  style={{
+                    ...lightInput,
+                    outline: undefined,
+                    outlineOffset: 3,
+                    boxSizing: 'content-box',
+                    width: `${Math.max(3, String(totalPages).length + 1)}ch`,
+                    textAlign: 'center',
+                    fontFamily: 'monospace',
+                    fontWeight: 700,
+                    borderColor: pageError ? 'var(--status-warn, #805300)' : 'var(--border-strong)',
+                  }}
+                />
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                  {`/ ${totalPages}`}
+                </span>
+                <span id="history-page-help" className="sr-only">
+                  {`Enter a page from 1 to ${totalPages} and press Enter or Go.`}
+                </span>
+                <button
+                  type="submit"
+                  disabled={loading || total === 0}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface)',
+                    color: 'var(--text-primary)',
+                    fontWeight: 700,
+                    cursor: loading || total === 0 ? 'not-allowed' : 'pointer',
+                    opacity: loading || total === 0 ? 0.4 : 1,
+                  }}
+                >
+                  Go
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages || loading}
+                style={{
+                  padding: '4px 8px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface)',
+                  color: 'var(--text-primary)',
+                  cursor: page >= totalPages || loading ? 'not-allowed' : 'pointer',
+                  opacity: page >= totalPages || loading ? 0.4 : 1,
+                }}
+                title="Next Page"
+              >
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </button>
+            </div>
+            {pageError && (
+              <span id="history-page-error" role="alert" style={{ color: 'var(--status-warn, #805300)' }}>
+                {pageError}
+              </span>
+            )}
           </div>
         </div>
       </div>
