@@ -140,6 +140,38 @@ describe('Phase 5 Integration Suite: History, Reports, Alerts, Settings & Export
       const data = await res.json();
       expect(data.error).toBe('DATABASE_UNAVAILABLE');
     });
+
+    it('retrieves archived graph pages within explicit date bounds and a shared cutoff', async () => {
+      await repo.insertTelemetryBatch([
+        makeMockSample('prototype1', 'channel1', '2020-01-01T10:00:00.000Z'),
+        makeMockSample('prototype1', 'channel1', '2020-01-01T10:00:05.000Z'),
+        makeMockSample('prototype1', 'channel1', '2020-01-01T10:00:10.000Z'),
+      ]);
+      const params = new URLSearchParams({
+        channelId: 'channel1',
+        from: '2020-01-01T10:00:01.000Z',
+        to: '2020-01-01T10:00:10.000Z',
+        cutoff: '2020-01-01T10:00:10.000Z',
+        limit: '1',
+        offset: '0',
+      });
+      const query = async () => {
+        const res = await fetch(
+          `http://127.0.0.1:${serverPort}/api/v1/sites/${siteId}/devices/prototype1/history?${params}`,
+          { headers: { Authorization: `Bearer ${viewerToken}` } }
+        );
+        expect(res.status).toBe(200);
+        return res.json();
+      };
+      const first = await query();
+      expect(first.total).toBe(2);
+      expect(first.samples).toHaveLength(1);
+      expect(first.samples[0].receivedAt).toBe('2020-01-01T10:00:10.000Z');
+      params.set('offset', '1');
+      const second = await query();
+      expect(second.cutoff).toBe(first.cutoff);
+      expect(second.samples[0].receivedAt).toBe('2020-01-01T10:00:05.000Z');
+    });
   });
 
   describe('2. Real CSV Export with Formula Injection Defense & Site Isolation', () => {

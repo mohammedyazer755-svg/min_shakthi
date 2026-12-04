@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '../components';
+import { HistoryChart } from '../components/HistoryChart';
 import { useAuth } from '../auth/AuthContext';
 import { API_BASE } from '../api';
 import type { UseLiveTelemetryResult } from '../live/useLiveTelemetry';
@@ -48,12 +49,26 @@ const thStyle: React.CSSProperties = {
   letterSpacing: '0.1em',
 };
 
+type HistoryWindow = '1h' | '24h' | '7d';
+const windowDuration = { '1h': 60 * 60 * 1000, '24h': 24 * 60 * 60 * 1000, '7d': 7 * 24 * 60 * 60 * 1000 };
+const localDateTime = (value: string) => {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
 export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) => {
   const { accessToken, user } = useAuth();
   const { channels } = telemetry;
 
   const [selectedChannel, setSelectedChannel] = useState<string>('all');
-  const [timeRange, setTimeRange] = useState<'1h' | '24h' | '7d'>('24h');
+  const [timeRange, setTimeRange] = useState<HistoryWindow | 'custom'>('24h');
+  const [range, setRange] = useState(() => {
+    const end = Date.now();
+    return { from: new Date(end - windowDuration['24h']).toISOString(), to: new Date(end).toISOString() };
+  });
+  const [dateFrom, setDateFrom] = useState(() => localDateTime(range.from));
+  const [dateTo, setDateTo] = useState(() => localDateTime(range.to));
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState<number>(25);
   const [page, setPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>('1');
@@ -65,37 +80,27 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
   const [error, setError] = useState<string | null>(null);
   const [copiedEventId, setCopiedEventId] = useState<string | null>(null);
 
-  const fetchHistory = useCallback(async () => {
+  const fetchHistory = useCallback(async (signal: AbortSignal) => {
     if (!accessToken || !user) return;
     setLoading(true);
     setError(null);
 
     try {
-      const now = new Date();
-      let fromDate: Date;
-      if (timeRange === '1h') {
-        fromDate = new Date(now.getTime() - 60 * 60 * 1000);
-      } else if (timeRange === '24h') {
-        fromDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      } else {
-        fromDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      }
-
       const offset = (page - 1) * pageSize;
       const params = new URLSearchParams({
         channelId: selectedChannel,
-        from: fromDate.toISOString(),
+        from: range.from,
+        to: range.to,
+        cutoff: range.to,
         limit: String(pageSize),
         offset: String(offset),
       });
-      if (cutoff) {
-        params.set('cutoff', cutoff);
-      }
 
       const res = await fetch(
         `${API_BASE}/api/v1/sites/${user.siteId}/devices/${selectedDevice}/history?${params.toString()}`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
+          signal,
         }
       );
 
@@ -111,29 +116,79 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
       }
 
       const data = await res.json();
+      if (signal.aborted) return;
       setSamples(data.samples || []);
       setTotal(data.total || 0);
-      if (data.cutoff && !cutoff) {
-        setCutoff(data.cutoff);
+      setCutoff(data.cutoff || range.to);
+      const lastPage = Math.max(1, Math.ceil((data.total || 0) / pageSize));
+      if (page > lastPage) {
+        setPage(lastPage);
       }
     } catch (err) {
+      if (signal.aborted) return;
       setError((err as Error).message || 'Failed to fetch historical telemetry.');
+      setSamples([]);
+      setTotal(0);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [accessToken, user, selectedDevice, selectedChannel, timeRange, pageSize, page, cutoff]);
+  }, [accessToken, user, selectedDevice, selectedChannel, range, pageSize, page]);
 
   useEffect(() => {
-    fetchHistory();
+    const controller = new window.AbortController();
+    void fetchHistory(controller.signal);
+    return () => controller.abort();
   }, [fetchHistory]);
+
+  useEffect(() => {
+    setPage(1);
+    setSelectedChannel('all');
+    setSamples([]);
+    setTotal(0);
+  }, [selectedDevice]);
+
+  const selectRange = (next: { from: string; to: string }, window: HistoryWindow | 'custom') => {
+    setRange(next);
+    setTimeRange(window);
+    setDateFrom(localDateTime(next.from));
+    setDateTo(localDateTime(next.to));
+    setRangeError(null);
+    setPage(1);
+    setCutoff('');
+    setSamples([]);
+    setTotal(0);
+  };
+
+  const selectWindow = (window: HistoryWindow, end = Date.parse(range.to)) => {
+    selectRange({ from: new Date(end - windowDuration[window]).toISOString(), to: new Date(end).toISOString() }, window);
+  };
+
+  const shiftWindow = (direction: -1 | 1) => {
+    const duration = Date.parse(range.to) - Date.parse(range.from);
+    const end = Math.min(Date.now(), Date.parse(range.to) + direction * duration);
+    selectRange({ from: new Date(end - duration).toISOString(), to: new Date(end).toISOString() }, timeRange);
+  };
+
+  const applyDates = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const from = Date.parse(dateFrom);
+    const to = Date.parse(dateTo);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to || to > Date.now()) {
+      setRangeError('Choose a start before the end, with both dates in the past.');
+      return;
+    }
+    selectRange({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }, 'custom');
+  };
 
   const handleExportCsv = async () => {
     if (!accessToken || !user) return;
     try {
       const params = new URLSearchParams({
         channelId: selectedChannel,
+        from: range.from,
+        to: range.to,
+        cutoff: range.to,
       });
-      if (cutoff) params.set('cutoff', cutoff);
 
       const res = await fetch(
         `${API_BASE}/api/v1/sites/${user.siteId}/devices/${selectedDevice}/export?${params.toString()}`,
@@ -211,7 +266,7 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
             Historical Telemetry Logs &amp; Audit
           </h2>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-            Query immutable historical readings with deterministic cutoff and formula-escaped CSV exports.
+            Browse stored readings and graphs by date, channel, and page.
           </p>
         </div>
 
@@ -240,8 +295,7 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
             variant="secondary"
             size="sm"
             onClick={() => {
-              setCutoff('');
-              fetchHistory();
+              selectWindow(timeRange === 'custom' ? '24h' : timeRange, Date.now());
             }}
             disabled={loading}
             className="inline-flex items-center gap-1.5"
@@ -278,8 +332,9 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary)' }}>
             <Filter style={{ width: 13, height: 13, color: 'var(--accent)' }} aria-hidden="true" />
-            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Channel:</span>
+            <label htmlFor="history-channel" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Channel:</label>
             <select
+              id="history-channel"
               value={selectedChannel}
               onChange={(e) => {
                 setSelectedChannel(e.target.value);
@@ -315,8 +370,7 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
                   key={w}
                   type="button"
                   onClick={() => {
-                    setTimeRange(w);
-                    setPage(1);
+                    selectWindow(w);
                   }}
                   style={{
                     padding: '4px 10px',
@@ -339,8 +393,9 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ color: 'var(--text-secondary)' }}>Rows:</span>
+          <label htmlFor="history-rows" style={{ color: 'var(--text-secondary)' }}>Rows:</label>
           <select
+            id="history-rows"
             value={pageSize}
             onChange={(e) => {
               setPageSize(Number(e.target.value));
@@ -354,6 +409,28 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
           </select>
         </div>
       </div>
+
+      <section aria-label="Historical date range" style={{ ...lightSurface, padding: 16 }}>
+        <form onSubmit={applyDates} noValidate style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 12 }}>
+          <label style={{ display: 'grid', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
+            From
+            <input type="datetime-local" value={dateFrom} onChange={event => setDateFrom(event.target.value)} style={{ ...lightInput, outline: undefined, minWidth: 0, maxWidth: '100%' }} />
+          </label>
+          <label style={{ display: 'grid', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
+            To
+            <input type="datetime-local" value={dateTo} onChange={event => setDateTo(event.target.value)} style={{ ...lightInput, outline: undefined, minWidth: 0, maxWidth: '100%' }} />
+          </label>
+          <Button type="submit" variant="secondary" size="sm">Apply dates</Button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => shiftWindow(-1)}>Earlier period</Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => shiftWindow(1)} disabled={Date.parse(range.to) >= Date.now() - 1000}>Later period</Button>
+          </div>
+        </form>
+        {rangeError && <p role="alert" style={{ color: 'var(--status-warn, #805300)', fontSize: 12, marginTop: 8 }}>{rangeError}</p>}
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
+          {`${new Date(range.from).toLocaleString()} – ${new Date(range.to).toLocaleString()}. Dates use your device's timezone; graph labels use IST.`}
+        </p>
+      </section>
 
       {/* Degraded DB Banner */}
       {error && (
@@ -374,6 +451,8 @@ export const History: React.FC<HistoryProps> = ({ telemetry, selectedDevice }) =
           <span>{error}</span>
         </div>
       )}
+
+      <HistoryChart samples={samples} channels={channels} page={page} totalPages={totalPages} onPageChange={setPage} loading={loading} error={error} />
 
       {/* Samples Table */}
       <div style={{ ...lightSurface, overflow: 'hidden' }}>
