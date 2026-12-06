@@ -1,5 +1,7 @@
 # MIN-SAKTHI
 
+**Reinstalling after deleting this folder:** see [RESTORE.md](RESTORE.md) for exact runtime versions, locked package installation, services and data that need a private backup.
+
 ### Energy intelligence. Live operations. Thoughtful design.
 
 Min-Sakthi is an energy operations workspace for ESP32 telemetry. It connects MQTT ingestion, a PostgreSQL-backed API, and live dashboards with organization permissions and email-verified access. The interface pairs warm ivory and burgundy with an interactive silk cloth landing page and frosted-glass authentication.
