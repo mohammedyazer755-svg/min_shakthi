@@ -1,4 +1,9 @@
 {
+    "git": {
+        "deploymentEnabled": {
+            "deploy/northflank-trial": false
+        }
+    },
     "daemons":  {
                     "mqtt":  {
                                  "root":  ".",

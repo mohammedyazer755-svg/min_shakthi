@@ -1,4 +1,5 @@
 import http from 'node:http';
+import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { AuthService } from './auth/service.js';
@@ -53,6 +54,30 @@ app.use('/api/v1', createReportsRouter(auth,repo));
 app.use('/api/v1', createAlertsRouter(auth,repo));
 app.use('/api/v1', createDevicesRouter(auth,repo));
 app.use('/api/v1', createIncidentsRouter(auth,repo));
+
+const webDistDir = process.env['WEB_DIST_DIR'];
+if (webDistDir) {
+  const staticFiles = express.static(webDistDir);
+  app.use((req, res, next) => {
+    if (/^\/(api|health|socket\.io)(\/|$)/i.test(req.path)) {
+      next();
+      return;
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    staticFiles(req, res, next);
+  });
+  app.get('*', (req, res, next) => {
+    if (/^\/(api|health|socket\.io|assets)(\/|$)/i.test(req.path) || path.extname(req.path) || !req.accepts('html')) {
+      next();
+      return;
+    }
+
+    res.sendFile('index.html', { root: webDistDir });
+  });
+}
 app.use((_req, res) => { res.status(404).json({ error:'NOT_FOUND' }); });
 
 const server = http.createServer(app);

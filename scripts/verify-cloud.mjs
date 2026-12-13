@@ -17,6 +17,11 @@ const json = async (path,options) => {
   assert.ok(response.headers.get('content-type')?.includes('application/json'),`${path} must serve the API, not SPA HTML`);
   return { response,data:await response.json() };
 };
+const refreshCookie = (response) => {
+  const cookie = response.headers.getSetCookie().find((value) => value.startsWith('refreshToken='));
+  assert.ok(cookie, 'Response must set the refresh token cookie');
+  return cookie.split(';')[0];
+};
 let socket;
 try {
   const health = await json('/health/ready');
@@ -43,12 +48,11 @@ try {
   assert.equal(snapshot.channels.length,5);
   assert.equal(snapshot.siteId,login.data.user.siteId);
   socket.disconnect();
-  const cookie = login.response.headers.get('set-cookie')?.split(';')[0];
-  assert.ok(cookie);
+  const cookie = refreshCookie(login.response);
   const refresh = await json('/api/v1/auth/refresh',{ method:'POST',headers:{cookie} });
   assert.equal(refresh.response.status,200);
   assert.equal((await json('/api/v1/me',{ headers })).response.status,401);
-  const newCookie=refresh.response.headers.get('set-cookie')?.split(';')[0];
+  const newCookie = refreshCookie(refresh.response);
   assert.equal((await json('/api/v1/auth/logout',{ method:'POST',headers:{cookie:newCookie} })).response.status,200);
   assert.equal((await json('/api/v1/me',{ headers:{ authorization:`Bearer ${refresh.data.accessToken}` } })).response.status,401);
   console.log(JSON.stringify({ status:'PASS',base,database:'connected',login:true,refresh:true,logout:true,tenantIsolation:true,socketSnapshot:true,broker:health.data.broker,worker:health.data.worker }));
