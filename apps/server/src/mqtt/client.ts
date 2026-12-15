@@ -66,6 +66,7 @@ export class MqttIngestService {
         username: this.env.MQTT_USERNAME,
         password: this.env.MQTT_PASSWORD,
         clean: !this.persistentSession,
+        resubscribe: false, // Subscribe explicitly on connect so health tracks the broker's SUBACK.
         connectTimeout: 10000,
         reconnectPeriod: 1000, // Starts at 1s, capped with jitter internally
       });

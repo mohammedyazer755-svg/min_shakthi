@@ -3,10 +3,11 @@ import { readingFreshness, type SnapshotChannel, type SnapshotPayload } from '@m
 import type { PostgresTelemetryRepository } from '../storage/postgres.js';
 
 export async function cloudSnapshot(repo: PostgresTelemetryRepository,requestId: string,generation: number,siteId: string,deviceId: string): Promise<SnapshotPayload> {
-  const [device,mappings,latest,worker] = await Promise.all([
-    repo.getDevice(siteId,deviceId),repo.getDeviceChannels(siteId,deviceId),repo.getLatestTelemetry(siteId,deviceId),repo.getWorkerStatus(),
+  const [device,mappings,worker] = await Promise.all([
+    repo.getDevice(siteId,deviceId),repo.getDeviceChannels(siteId,deviceId),repo.getWorkerStatus(),
   ]);
   if (!device || !device.enabled) throw new Error('DEVICE_NOT_FOUND');
+  const latest = await repo.getLatestTelemetry(siteId,deviceId,mappings.filter(m => m.enabled && m.displaySlot !== null).map(m => m.rawChannelId));
   const now = Date.now();
   const active = !!worker && now-new Date(worker.at).getTime()<10000;
   const channels: SnapshotChannel[] = [];

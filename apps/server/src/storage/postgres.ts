@@ -222,9 +222,13 @@ export class PostgresTelemetryRepository implements ITelemetryRepository {
       return { inserted: result.rowCount ?? 0 };
     });
   }
-  async getLatestTelemetry(siteId: string, deviceId: string): Promise<Map<string, TelemetryPayload>> {
-    const { rows } = await this.query<{ payload: TelemetryPayload }>(`SELECT DISTINCT ON(channel_id) payload FROM runtime_telemetry
-      WHERE site_id=$1 AND device_id=$2 ORDER BY channel_id,received_at DESC,event_id`, [siteId,deviceId]);
+  async getLatestTelemetry(siteId: string, deviceId: string, channelIds?: string[]): Promise<Map<string, TelemetryPayload>> {
+    const { rows } = channelIds
+      ? await this.query<{ payload: TelemetryPayload }>(`SELECT latest.payload FROM unnest($3::text[]) AS channel(id)
+        CROSS JOIN LATERAL (SELECT payload FROM runtime_telemetry WHERE site_id=$1 AND device_id=$2 AND channel_id=channel.id
+          ORDER BY received_at DESC,event_id LIMIT 1) AS latest`, [siteId,deviceId,channelIds])
+      : await this.query<{ payload: TelemetryPayload }>(`SELECT DISTINCT ON(channel_id) payload FROM runtime_telemetry
+        WHERE site_id=$1 AND device_id=$2 ORDER BY channel_id,received_at DESC,event_id`, [siteId,deviceId]);
     return new Map(rows.map(({ payload }) => [payload.channelId,payload]));
   }
   async queryTelemetryHistory(siteId: string, deviceId: string, options: Parameters<ITelemetryRepository['queryTelemetryHistory']>[2]): Promise<HistoryQueryResult> {

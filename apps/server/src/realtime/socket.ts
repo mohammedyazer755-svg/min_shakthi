@@ -99,13 +99,12 @@ export class RealtimeSocketServer {
         try {
           const token = socket.handshake.auth?.['token'] as string;
           if (!await this.authService.verifyAccessToken(token)) { socket.disconnect(true); return; }
-          const [history,snapshot] = await Promise.all([
-            this.repo instanceof PostgresTelemetryRepository
-              ? this.repo.queryTelemetryHistory(session.siteId,selected.deviceId,{ from:selected.since,limit:1000 }) : Promise.resolve(null),
-            this.generateSnapshot(selected.requestId,selected.generation,session.siteId,selected.deviceId),
-          ]);
+          const snapshot = await this.generateSnapshot(selected.requestId,selected.generation,session.siteId,selected.deviceId);
           if (subscription !== selected || !socket.connected) return;
           socket.emit('state:snapshot',snapshot);
+          const history = this.repo instanceof PostgresTelemetryRepository
+            ? await this.repo.queryTelemetryHistory(session.siteId,selected.deviceId,{ from:selected.since,limit:1000 }) : null;
+          if (subscription !== selected || !socket.connected) return;
           for (const sample of [...(history?.samples ?? [])].reverse()) {
             if (!seen.has(sample.eventId)) { socket.emit('telemetry:update',sample); seen.add(sample.eventId); }
           }
