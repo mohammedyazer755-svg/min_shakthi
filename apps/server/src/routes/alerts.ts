@@ -21,7 +21,7 @@ export function createAlertsRouter(
     try {
       const alerts = await repo.getAlerts(
         siteId,
-        typeof deviceId === 'string' ? deviceId : undefined,
+        req.sessionContext!.user.deviceId ?? (typeof deviceId === 'string' ? deviceId : undefined),
         state === 'open' || state === 'acknowledged' || state === 'resolved' ? state : undefined
       );
       res.status(200).json({ siteId, alerts });
@@ -86,7 +86,7 @@ export function createAlertsRouter(
     try {
       const rules = await repo.getAlertRules(
         siteId,
-        typeof deviceId === 'string' ? deviceId : undefined
+        req.sessionContext!.user.deviceId ?? (typeof deviceId === 'string' ? deviceId : undefined)
       );
       res.status(200).json({ siteId, rules });
     } catch (err) {

@@ -3,31 +3,27 @@ import { z } from 'zod';
 export const UserRoleSchema = z.enum(['viewer', 'operator', 'admin']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
-export const LoginRequestSchema = z.object({
-  email: z.string().email().transform((e) => e.toLowerCase().trim()),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-});
+const LoginNameSchema = z.string().trim().min(1).max(255).transform(value => value.toLowerCase());
+const PasswordSchema = z.string().min(8).max(128);
+export const LoginRequestSchema = z.union([
+  z.object({ username: LoginNameSchema, password: PasswordSchema }).strict(),
+  z.object({ email: LoginNameSchema, password: PasswordSchema }).strict(),
+]);
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
-export const RegisterRequestSchema = z.object({
-  email: z.string().trim().email().max(255).transform(e => e.toLowerCase()),
+const MqttIdSchema = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/);
+export const CreateDeviceAccountSchema = z.object({
+  username: z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,63}$/).transform(value => value.toLowerCase()),
   password: z.string().min(12).max(128),
-  displayName: z.string().trim().min(1).max(120),
-  siteId: z.string().uuid(),
+  deviceId: MqttIdSchema,
+  channels: z.array(MqttIdSchema).min(1).max(5).refine(ids => new Set(ids).size === ids.length).optional(),
 }).strict();
-export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
-
-export interface OtpChallengeResponse {
-  requiresOtp: true;
-  maskedEmail: string;
-  expiresAt: number;
-  resendAt: number;
-  purpose: 'login' | 'register';
-}
+export type CreateDeviceAccount = z.infer<typeof CreateDeviceAccountSchema>;
 
 export const AuthUserSchema = z.object({
   id: z.string().uuid(),
-  email: z.string().email(),
+  email: LoginNameSchema,
+  deviceId: MqttIdSchema.optional(),
   displayName: z.string().min(1),
   role: UserRoleSchema,
   siteId: z.string().uuid(),

@@ -79,12 +79,16 @@ export function requireSiteAccess() {
       return;
     }
 
-    const targetSiteId = (
-      req.params['siteId'] ||
-      req.query['siteId'] ||
-      req.body?.siteId ||
-      req.originalUrl?.match(/\/sites\/([^/?#]+)/)?.[1]
-    ) as string | undefined;
+    const pathSiteId = req.path.match(/^\/sites\/([^/]+)/i)?.[1];
+    let targetSiteId = req.params['siteId'];
+    if (!targetSiteId && pathSiteId) {
+      try {
+        targetSiteId = decodeURIComponent(pathSiteId);
+      } catch {
+        res.status(400).json({ error: 'INVALID_SITE' });
+        return;
+      }
+    }
 
     if (targetSiteId && targetSiteId !== ctx.siteId) {
       res.status(403).json({
@@ -96,4 +100,13 @@ export function requireSiteAccess() {
 
     next();
   };
+}
+
+export function requireAssignedDevice(req: Request, res: Response, next: NextFunction, deviceId: string): void {
+  const ctx = req.sessionContext;
+  if (!ctx || (ctx.user.deviceId && deviceId !== ctx.user.deviceId)) {
+    res.status(403).json({ error: 'DEVICE_ACCESS_DENIED', message: 'This device is not assigned to your account.' });
+    return;
+  }
+  next();
 }

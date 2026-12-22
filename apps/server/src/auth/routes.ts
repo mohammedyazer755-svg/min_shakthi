@@ -1,135 +1,91 @@
-import { Router, type Response } from 'express';
-import { z } from 'zod';
-import { LoginRequestSchema, RegisterRequestSchema } from '@minsakthi/contracts';
+import { Router, type Request, type Response } from 'express';
+import { LoginRequestSchema } from '@minsakthi/contracts';
 import { AuthService } from './service.js';
-import { requireAuth, requireSiteRole } from './middleware.js';
+import { requireAuth } from './middleware.js';
 
-const cookieOptions = { httpOnly:true,secure:process.env['NODE_ENV'] === 'production',sameSite:'lax' as const,path:'/api/v1/auth' };
-const challengeCookie = 'authChallenge';
-const codeSchema = z.object({ code:z.string().regex(/^\d{6}$/) }).strict();
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env['NODE_ENV'] === 'production',
+  sameSite: 'lax' as const,
+  path: '/api/v1/auth',
+};
 type SessionResult = Awaited<ReturnType<AuthService['refresh']>>;
 function sendSession(res: Response, result: SessionResult) {
   const { refreshToken, ...body } = result;
-  res.clearCookie(challengeCookie,cookieOptions);
-  res.cookie('refreshToken',refreshToken,{ ...cookieOptions,maxAge:7*24*60*60*1000 });
+  res.cookie('refreshToken', refreshToken, { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 });
   res.json(body);
+}
+
+export function allowsRequestOrigin(req: Request): boolean {
+  const origin = req.get('origin');
+  if (!origin) return true;
+  const forwardedHost = req.app.enabled('trust proxy') ? req.get('x-forwarded-host')?.split(',')[0]?.trim() : undefined;
+  const origins = [
+    `${req.protocol}://${req.get('host')}`,
+    forwardedHost && `${req.protocol}://${forwardedHost}`,
+    ...(process.env['ALLOWED_ORIGINS'] ?? '').split(',').map(value => value.trim()),
+    process.env['VERCEL_URL'] && `https://${process.env['VERCEL_URL']}`,
+  ];
+  return origins.includes(origin);
+}
+
+function fail(res: Response, error: unknown) {
+  const code = error instanceof Error ? error.message : '';
+  if (code === 'RATE_LIMITED') {
+    res.setHeader('Retry-After', '900');
+    res.status(429).json({ error: code, message: 'Too many requests. Please try again later.' });
+  } else if (code === 'INVALID_CREDENTIALS') {
+    res.status(401).json({ error: code, message: 'Check your username and password or contact your administrator.' });
+  } else {
+    res.status(503).json({ error: 'AUTH_UNAVAILABLE', message: 'Sign-in is temporarily unavailable.' });
+  }
 }
 
 export function createAuthRouter(authService: AuthService): Router {
   const router = Router();
-  router.use(async (req,res,next) => {
-    res.setHeader('Cache-Control','no-store');
-    if (req.method !== 'POST') { next(); return; }
-    const origin = req.headers.origin;
-    const allowed = (process.env['ALLOWED_ORIGINS'] ?? '').split(',').map(o => o.trim());
-    if (origin && origin !== `${req.protocol}://${req.get('host')}` && !allowed.includes(origin)) {
-      res.status(403).json({ error:'ORIGIN_DENIED',message:'Request could not be completed.' }); return;
+  router.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'POST' && !allowsRequestOrigin(req)) {
+      res.status(403).json({ error: 'ORIGIN_DENIED', message: 'Open the app using its configured website address.' });
+      return;
     }
-    try {
-      await authService.rateLimit('ip',req.ip ?? req.socket.remoteAddress ?? 'unknown',120);
-      if (req.path === '/login' || req.path === '/register') {
-        await authService.rateLimit('password-ip',req.ip ?? 'unknown',30);
-      }
-      if (req.cookies?.[challengeCookie]) await authService.rateLimit('challenge',req.cookies[challengeCookie],30);
-      next();
-    } catch { res.setHeader('Retry-After','900'); res.status(429).json({ error:'RATE_LIMITED',message:'Too many requests. Please try again later.' }); }
+    next();
   });
 
-  function fail(res: Response, error: unknown) {
-    const kind = error instanceof Error ? error.message : '';
-    if (kind === 'RATE_LIMITED' || kind === 'RESEND_COOLDOWN') {
-      res.setHeader('Retry-After',kind === 'RESEND_COOLDOWN' ? '45' : '900');
-      res.status(429).json({ error:kind,message:kind === 'RESEND_COOLDOWN' ? 'Please wait before requesting another code.' : 'Too many requests. Please try again later.' });
-    } else if (kind === 'EMAIL_UNAVAILABLE' || kind === 'AUTH_UNAVAILABLE') {
-      res.status(503).json({ error:'AUTH_UNAVAILABLE',message:'Verification email is unavailable. Please try again later or contact your administrator.' });
-    } else if (kind === 'EXPIRED_OTP') {
-      res.status(401).json({ error:kind,message:'This code has expired. Request a new code.' });
-    } else if (kind === 'INVALID_OTP') {
-      res.status(401).json({ error:kind,message:'Unable to verify this code. Try again or return to Sign In.' });
-    } else {
-      res.status(401).json({ error:'INVALID_CREDENTIALS',message:'Unable to sign in or create this account. Check your details or contact your administrator.' });
-    }
-  }
-
-  for (const path of ['/login','/register'] as const) {
-    router.post(path,async (req,res) => {
-      const parsed = (path === '/login' ? LoginRequestSchema : RegisterRequestSchema).safeParse(req.body);
-      if (!parsed.success) { res.status(400).json({ error:'INVALID_REQUEST',message:'Check the required account information.' }); return; }
-      try {
-        await authService.cancelChallenge(req.cookies?.[challengeCookie]);
-        const result = path === '/login'
-          ? await authService.login(LoginRequestSchema.parse(parsed.data))
-          : await authService.register(RegisterRequestSchema.parse(parsed.data));
-        if ('requiresOtp' in result) {
-          const { challengeToken,...body } = result;
-          res.cookie(challengeCookie,challengeToken,{ ...cookieOptions,maxAge:15*60*1000 });
-          res.status(202).json(body);
-        } else if ('pendingApproval' in result) {
-          res.clearCookie(challengeCookie,cookieOptions);
-          res.json(result);
-        } else sendSession(res,result);
-      } catch (error) { fail(res,error); }
-    });
-  }
-
-  router.post('/otp/verify',async (req,res) => {
-    const parsed = codeSchema.safeParse(req.body);
-    const token = req.cookies?.[challengeCookie];
-    if (!parsed.success || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
-      fail(res,new Error('INVALID_OTP')); return;
+  router.post('/login', async (req, res) => {
+    const parsed = LoginRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'INVALID_REQUEST', message: 'Enter your username and password.' });
+      return;
     }
     try {
-      const result = await authService.verifyChallenge(token,parsed.data.code);
-      if ('pendingApproval' in result) {
-        res.clearCookie(challengeCookie,cookieOptions);
-        res.json(result);
-      } else sendSession(res,result);
-    } catch (error) { fail(res,error); }
+      await authService.rateLimit('password-ip', req.ip ?? req.socket.remoteAddress ?? 'unknown', 30);
+      sendSession(res, await authService.login(parsed.data));
+    } catch (error) { fail(res, error); }
   });
-  router.post('/otp/resend',async (req,res) => {
-    const token = req.cookies?.[challengeCookie];
-    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) { fail(res,new Error('INVALID_OTP')); return; }
-    try { res.json(await authService.resendChallenge(token)); }
-    catch (error) { fail(res,error); }
-  });
-  router.post('/otp/cancel',async (req,res) => {
-    try {
-      await authService.cancelChallenge(req.cookies?.[challengeCookie]);
-      res.clearCookie(challengeCookie,cookieOptions);
-      res.json({ status:'ok' });
-    } catch (error) { fail(res,error); }
-  });
-  router.post('/accounts/:userId/approve',requireAuth(authService),requireSiteRole('admin'),async (req,res) => {
-    if (!z.string().uuid().safeParse(req.params['userId']).success) { res.sendStatus(400); return; }
-    try {
-      const ctx = req.sessionContext!;
-      const approved = await authService.approveAccount(req.params['userId'] as string,ctx.siteId,ctx.userId);
-      res.status(approved ? 200 : 403).json({ status:approved ? 'approved' : 'unavailable' });
-    } catch (error) { fail(res,error); }
-  });
-  router.get('/accounts/pending',requireAuth(authService),requireSiteRole('admin'),async (req,res) => {
-    try { res.json({ accounts:await authService.listPendingAccounts(req.sessionContext!.siteId) }); }
-    catch { res.status(503).json({ error:'AUTH_UNAVAILABLE',message:'Account requests are temporarily unavailable.' }); }
-  });
-  router.post('/refresh',async (req,res) => {
+  router.post('/refresh', async (req, res) => {
     try {
       const token = req.cookies?.['refreshToken'];
       if (typeof token !== 'string') throw new Error('INVALID_REFRESH_TOKEN');
-      sendSession(res,await authService.refresh(token));
-    } catch {
-      res.clearCookie('refreshToken',cookieOptions);
-      res.status(401).json({ error:'INVALID_REFRESH_TOKEN',message:'Please sign in again.' });
+      sendSession(res, await authService.refresh(token));
+    } catch (error) {
+      if (!(error instanceof Error) || !['INVALID_REFRESH_TOKEN', 'EXPIRED_REFRESH_TOKEN',
+        'REVOKED_REFRESH_TOKEN', 'NO_ASSIGNED_SITE'].includes(error.message)) {
+        fail(res, error);
+        return;
+      }
+      res.clearCookie('refreshToken', cookieOptions);
+      res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Please sign in again.' });
     }
   });
-  router.post('/logout',async (req,res) => {
+  router.post('/logout', async (req, res) => {
     try {
       await authService.logout(req.cookies?.['refreshToken']);
-      await authService.cancelChallenge(req.cookies?.[challengeCookie]);
-      res.clearCookie('refreshToken',cookieOptions);
-      res.clearCookie(challengeCookie,cookieOptions);
-      res.json({ status:'ok' });
-    } catch (error) { fail(res,error); }
+      res.clearCookie('refreshToken', cookieOptions);
+      res.json({ status: 'ok' });
+    } catch (error) { fail(res, error); }
   });
+  router.use((_req, res) => { res.status(404).json({ error: 'NOT_FOUND' }); });
   return router;
 }
 

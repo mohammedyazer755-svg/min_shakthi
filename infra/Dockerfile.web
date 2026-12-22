@@ -11,7 +11,7 @@ COPY tsconfig.base.json ./
 COPY packages ./packages
 COPY apps ./apps
 COPY scripts/runner.js ./scripts/runner.js
-RUN npm run build && npm prune --omit=dev
+RUN MINSAKTHI_SAME_ORIGIN=1 npm run build && npm prune --omit=dev
 ENV NODE_ENV=production
 ENV PORT=3001
 EXPOSE 3001

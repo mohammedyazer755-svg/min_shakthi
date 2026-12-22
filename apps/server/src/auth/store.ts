@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 
-/** All challenge transitions and counters serialize across processes in PostgreSQL. */
+/** Rate limit counters are updated atomically across processes in PostgreSQL. */
 export interface SecurityStore {
   update<T, R>(key: string, initial: T, expiresAt: number, work: (value: T) => Promise<R> | R): Promise<R>;
 }

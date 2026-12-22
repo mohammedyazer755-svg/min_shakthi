@@ -12,7 +12,7 @@ import type {
 import { useAuth } from '../auth/AuthContext';
 import { API_BASE } from '../api';
 
-const SOCKET_URL = import.meta.env.VITE_WS_URL || API_BASE;
+const SOCKET_URL = import.meta.env.VITE_SAME_ORIGIN ? API_BASE : import.meta.env.VITE_WS_URL || API_BASE;
 
 let globalSocket: Socket | null = null;
 

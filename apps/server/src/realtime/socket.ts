@@ -97,8 +97,12 @@ export class RealtimeSocketServer {
         const selected = subscription;
         if (!socket.connected || !selected) return;
         try {
-          const token = socket.handshake.auth?.['token'] as string;
-          if (!await this.authService.verifyAccessToken(token)) { socket.disconnect(true); return; }
+          const token = socket.handshake.auth?.['token'] ?? socket.handshake.query?.['token'];
+          const current = typeof token === 'string' ? await this.authService.verifyAccessToken(token) : null;
+          if (!current || current.siteId !== session.siteId || (current.user.deviceId && current.user.deviceId !== selected.deviceId)) {
+            socket.disconnect(true);
+            return;
+          }
           const snapshot = await this.generateSnapshot(selected.requestId,selected.generation,session.siteId,selected.deviceId);
           if (subscription !== selected || !socket.connected) return;
           socket.emit('state:snapshot',snapshot);
@@ -130,6 +134,10 @@ export class RealtimeSocketServer {
           socket.emit('resync:required', 'CROSS_SITE_DENIED');
           return;
         }
+        if (session.user.deviceId && deviceId !== session.user.deviceId) {
+          callback?.({ status: 'error', error: 'DEVICE_ACCESS_DENIED' });
+          return;
+        }
         if (selectionGeneration < latestGeneration) return;
         latestGeneration = selectionGeneration;
 
@@ -140,14 +148,6 @@ export class RealtimeSocketServer {
           } catch { callback?.({ status:'error',error:'DATABASE_UNAVAILABLE' }); return; }
         }
 
-        // Leave previous device room if any
-        if (socket.data.subscribedDeviceId) {
-          socket.leave(`device:${socket.data.subscribedDeviceId}`);
-        }
-
-        socket.data.subscribedDeviceId = deviceId;
-        socket.join(`device:${deviceId}`);
-
         // Generate atomic snapshot
         let snapshot: SnapshotPayload;
         try { snapshot = await this.generateSnapshot(
@@ -157,7 +157,12 @@ export class RealtimeSocketServer {
           deviceId
         ); } catch { callback?.({ status:'error',error:'DATABASE_UNAVAILABLE' }); return; }
 
-        if (selectionGeneration !== latestGeneration) return;
+        if (!socket.connected || selectionGeneration !== latestGeneration) return;
+        if (socket.data.subscribedDeviceId) {
+          socket.leave(`device:${siteId}:${socket.data.subscribedDeviceId}`);
+        }
+        socket.data.subscribedDeviceId = deviceId;
+        socket.join(`device:${siteId}:${deviceId}`);
         socket.emit('state:snapshot', snapshot);
         callback?.({ status: 'ok' });
         if (pollTimer) clearTimeout(pollTimer);
@@ -270,7 +275,7 @@ export class RealtimeSocketServer {
 
   public broadcastTelemetryUpdate(payload: SnapshotPayload['channels'][0]['lastSample']): void {
     if (!payload) return;
-    this.io.to(`device:${payload.deviceId}`).emit('telemetry:update', payload);
+    this.io.to(`device:${payload.siteId}:${payload.deviceId}`).emit('telemetry:update', payload);
   }
 
   public close(): Promise<void> {

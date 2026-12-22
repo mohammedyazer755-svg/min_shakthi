@@ -1,4 +1,4 @@
-import { testAuthOptions, completeHttpLogin } from '../helpers/auth.js';
+import { completeHttpLogin } from '../helpers/auth.js';
 import http from 'node:http';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import express from 'express';
@@ -99,7 +99,7 @@ describe('Phase 6 Integration Suite: Power Event Investigator APIs & Safety', ()
 
   beforeAll(async () => {
     repo = new MemoryTelemetryRepository();
-    authService = new AuthService(repo,testAuthOptions);
+    authService = new AuthService(repo);
 
     const app = express();
     app.use(cookieParser());
@@ -124,7 +124,7 @@ describe('Phase 6 Integration Suite: Power Event Investigator APIs & Safety', ()
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password: TEST_PASSWORD }),
       });
-      const data = await completeHttpLogin(res,`http://127.0.0.1:${serverPort}`,email);
+      const data = await completeHttpLogin(res);
       return data.accessToken as string;
     };
 

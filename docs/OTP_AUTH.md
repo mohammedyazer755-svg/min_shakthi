@@ -1,3 +1,5 @@
+> Historical reference. The current app uses [password sign-in and admin-created device accounts](DEVICE_ACCOUNTS.md).
+
 # Min-Sakthi OTP authentication
 
 Implemented on `feature/glassmorphism-otp-auth` and merged into `main` for production release. Administrators authenticate with their password unless the server requires administrator OTP. Operators and viewers receive a six-digit email code after password verification and obtain a session only after verifying that code. New accounts verify email and await approval by an administrator of their requested organization.

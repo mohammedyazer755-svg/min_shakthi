@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { AuthService } from '../auth/service.js';
-import { requireAuth, requireSiteRole } from '../auth/middleware.js';
+import { requireAuth, requireSiteAccess, requireSiteRole } from '../auth/middleware.js';
 import { type ITelemetryRepository, getTelemetryRepository } from '../storage/db.js';
-import { UpdateUserPreferencesRequestSchema } from '@minsakthi/contracts';
+import { CreateDeviceAccountSchema, UpdateUserPreferencesRequestSchema } from '@minsakthi/contracts';
 
 export function createUsersRouter(
   authService: AuthService,
@@ -11,6 +11,35 @@ export function createUsersRouter(
   const router = Router();
 
   router.use(requireAuth(authService));
+
+  router.post('/accounts', requireSiteRole('admin'), async (req, res) => {
+    const parsed = CreateDeviceAccountSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: 'Check the username, password, device ID and channel IDs.' });
+      return;
+    }
+    try {
+      await authService.createDeviceAccount(parsed.data, req.sessionContext!);
+      res.status(201).json({ username: parsed.data.username, deviceId: parsed.data.deviceId });
+    } catch (error) {
+      switch ((error as Error).message) {
+        case 'USERNAME_EXISTS':
+          res.status(409).json({ message: 'That username is already in use.' });
+          break;
+        case 'DEVICE_UNAVAILABLE':
+          res.status(409).json({ message: 'That device is disabled or belongs to another site.' });
+          break;
+        case 'CHANNELS_REQUIRED':
+          res.status(400).json({ message: 'Enter the MQTT channel IDs to register this new device.' });
+          break;
+        case 'FORBIDDEN':
+          res.status(403).json({ message: 'An administrator must create the account.' });
+          break;
+        default:
+          res.status(503).json({ message: 'Unable to save the account. Please try again.' });
+      }
+    }
+  });
 
   // GET /api/v1/users/me/preferences (R16)
   router.get('/me/preferences', async (req, res) => {
@@ -43,6 +72,7 @@ export function createUsersRouter(
   // GET /api/v1/sites/:siteId/audit-logs (Admin only - R15)
   router.get(
     '/sites/:siteId/audit-logs',
+    requireSiteAccess(),
     requireSiteRole('admin'),
     async (req, res) => {
       const siteId = req.params['siteId'] as string;

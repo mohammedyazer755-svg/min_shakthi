@@ -19,11 +19,13 @@ export const MainAppContent: React.FC = () => {
   const { user, status, accessToken } = useAuth();
   const {
     canonicalPath,
-    selectedDevice,
+    selectedDevice: requestedDevice,
     selectDevice,
     navigate,
     isAllowedRoute,
   } = useRouter();
+
+  const selectedDevice = user?.deviceId ?? requestedDevice;
 
   // Fetch real configured site devices from backend if available
   const [configuredDevices, setConfiguredDevices] = useState<string[]>(['prototype1', 'prototype2']);
@@ -163,7 +165,7 @@ export const MainAppContent: React.FC = () => {
     }
 
     if (canonicalPath === '/settings') {
-      return <Settings />;
+      return <Settings devices={configuredDevices} />;
     }
 
     if (canonicalPath === '/showcase') {
@@ -179,7 +181,7 @@ export const MainAppContent: React.FC = () => {
       <AppShell
         selectedDevice={selectedDevice}
         onSelectDevice={selectDevice}
-        availableDevices={configuredDevices}
+        availableDevices={user?.deviceId ? [user.deviceId] : configuredDevices}
         activeRoute={canonicalPath}
         onNavigate={navigate}
         health={telemetry.health}

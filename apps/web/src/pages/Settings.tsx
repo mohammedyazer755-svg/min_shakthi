@@ -3,7 +3,7 @@ import { Button } from '../components';
 import { useAuth } from '../auth/AuthContext';
 import { useReducedMotion, type AnimationPreference } from '../motion';
 import { API_BASE } from '../api';
-import { AccountApprovals } from '../components/Auth/AccountApprovals';
+import { DeviceAccounts } from '../components/Auth/DeviceAccounts';
 import {
   Settings as SettingsIcon,
   User,
@@ -50,11 +50,13 @@ const thStyle: React.CSSProperties = {
   letterSpacing: '0.1em',
 };
 
-export const Settings: React.FC = () => {
+export const Settings: React.FC<{ devices?: string[] }> = ({ devices = [] }) => {
   const { user, accessToken, logout } = useAuth();
   const { animationPreference, setPreference, isReducedMotion } = useReducedMotion();
   const [timezone, setTimezone] = useState<string>('Asia/Kolkata');
-  const [preferredDevice, setPreferredDevice] = useState<string>('prototype1');
+  const [requestedDevice, setPreferredDevice] = useState('');
+  const deviceOptions = user?.deviceId ? [user.deviceId] : devices;
+  const preferredDevice = deviceOptions.includes(requestedDevice) ? requestedDevice : deviceOptions[0] ?? '';
   const [savingPrefs, setSavingPrefs] = useState<boolean>(false);
   const [prefsSaved, setPrefsSaved] = useState<boolean>(false);
 
@@ -243,7 +245,7 @@ export const Settings: React.FC = () => {
         </Button>
       </div>
 
-      {isAdmin && <AccountApprovals />}
+      {isAdmin && <DeviceAccounts />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Account Profile & Preferences */}
@@ -261,7 +263,7 @@ export const Settings: React.FC = () => {
                 <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{user?.displayName}</span>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary)', display: 'block', fontSize: 11, marginBottom: 2 }}>Email</span>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', fontSize: 11, marginBottom: 2 }}>Username</span>
                 <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>{user?.email}</span>
               </div>
               <div>
@@ -321,11 +323,12 @@ export const Settings: React.FC = () => {
                 <select
                   id="settings-device-select"
                   value={preferredDevice}
+                  disabled={Boolean(user?.deviceId) || !deviceOptions.length}
                   onChange={(e) => setPreferredDevice(e.target.value)}
                   style={{ ...lightInput, width: '100%', fontFamily: 'monospace' }}
                 >
-                  <option value="prototype1">prototype1</option>
-                  <option value="prototype2">prototype2</option>
+                  {!deviceOptions.length && <option value="">No devices available</option>}
+                  {deviceOptions.map(device => <option key={device} value={device}>{device}</option>)}
                 </select>
               </div>
 

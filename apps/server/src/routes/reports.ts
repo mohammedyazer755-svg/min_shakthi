@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { AuthService } from '../auth/service.js';
-import { requireAuth, requireSiteAccess } from '../auth/middleware.js';
+import { requireAssignedDevice, requireAuth, requireSiteAccess } from '../auth/middleware.js';
 import { type ITelemetryRepository, getTelemetryRepository } from '../storage/db.js';
 import { generateReport } from '../reports/engine.js';
 import type { TelemetryPayload } from '@minsakthi/contracts';
@@ -13,6 +13,7 @@ export function createReportsRouter(
 
   router.use(requireAuth(authService));
   router.use(requireSiteAccess());
+  router.param('deviceId', requireAssignedDevice);
 
   // GET /api/v1/sites/:siteId/devices/:deviceId/reports/daily
   router.get('/sites/:siteId/devices/:deviceId/reports/daily', async (req, res) => {

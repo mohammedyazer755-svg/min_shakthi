@@ -46,6 +46,7 @@ export const memberships = pgTable(
       .notNull()
       .references(() => sites.id, { onDelete: 'cascade' }),
     role: varchar('role', { length: 32 }).notNull(), // 'viewer' | 'operator' | 'admin'
+    rawDeviceId: varchar('raw_device_id', { length: 64 }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

@@ -21,7 +21,6 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "mqtt": "^5.16.1",
-    "nodemailer": "^10.6.3",
     "pg": "^8.23.1",
     "socket.io": "^4.8.4",
     "zod": "^3.24.2"
@@ -31,7 +30,6 @@
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.4",
-    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.7.3",

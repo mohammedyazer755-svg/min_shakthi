@@ -3,7 +3,6 @@ import { Eye, EyeOff, Lock, Zap } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { LightRays } from '../components/LightRays/LightRays';
 import { ElectricBrandMark } from '../components/ElectricBrandMark';
-import { AuthModal } from '../components/Auth/AuthModal';
 import { ErrorBanner } from '../components';
 
 export interface SignInProps {
@@ -11,7 +10,7 @@ export interface SignInProps {
 }
 
 export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
-  const { login, challenge, pendingApproval, cancelChallenge, error, clearError } = useAuth();
+  const { login, error, clearError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -35,8 +34,6 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
     { label: 'Operator', email: 'operator@minsakthi.local', color: '#fbbf24' },
     { label: 'Viewer', email: 'viewer@minsakthi.local', color: '#38bdf8' },
   ];
-
-  if (challenge || pendingApproval) return <AuthModal isOpen onClose={() => { void cancelChallenge(); }} onSuccess={onSuccess} initialEmail={email} />;
 
   return (
     <div
@@ -105,16 +102,16 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
                 className="block text-[10px] font-bold uppercase tracking-widest mb-1.5"
                 style={{ color: 'var(--dark-text-muted)' }}
               >
-                Work Email
+                Username
               </label>
               <input
                 id="signin-email"
-                type="email"
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="operator@minsakthi.local"
+                maxLength={255}
                 required
-                autoComplete="email"
+                autoComplete="username"
                 className="w-full px-4 py-3 rounded-lg text-sm font-medium transition-all"
                 style={{
                   background: 'var(--dark-canvas)',

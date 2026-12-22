@@ -6,8 +6,10 @@ import { validateProductionUrl } from '../../packages/contracts/src/index.ts';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
-  // In production builds, validate VITE_API_BASE_URL if set
-  if (mode === 'production') {
+  const sameOrigin = Boolean(process.env['VERCEL'] || process.env['MINSAKTHI_SAME_ORIGIN'] === '1');
+
+  // Validate overrides only for deployments that host the frontend separately.
+  if (mode === 'production' && !sameOrigin) {
     const apiUrl = env['VITE_API_BASE_URL'] || process.env['VITE_API_BASE_URL'];
     if (apiUrl) {
       const validation = validateProductionUrl(apiUrl);
@@ -20,6 +22,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    define: { 'import.meta.env.VITE_SAME_ORIGIN': JSON.stringify(sameOrigin) },
     resolve: {
       alias: {
         '@minsakthi/contracts/freshness': path.resolve(__dirname, '../../packages/contracts/src/freshness.ts'),

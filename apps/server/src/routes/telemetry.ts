@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { AuthService } from '../auth/service.js';
-import { requireAuth, requireSiteAccess } from '../auth/middleware.js';
+import { requireAssignedDevice, requireAuth, requireSiteAccess } from '../auth/middleware.js';
 import { type ITelemetryRepository, getTelemetryRepository } from '../storage/db.js';
 
 export function createTelemetryRouter(
@@ -12,6 +12,7 @@ export function createTelemetryRouter(
   // All endpoints require authenticated session and site match
   router.use(requireAuth(authService));
   router.use(requireSiteAccess());
+  router.param('deviceId', requireAssignedDevice);
 
   // GET /api/v1/sites/:siteId/devices/:deviceId/latest
   router.get('/sites/:siteId/devices/:deviceId/latest', async (req, res) => {

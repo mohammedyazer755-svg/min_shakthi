@@ -1,4 +1,4 @@
-import { testAuthOptions, completeServiceLogin } from '../helpers/auth.js';
+import { completeServiceLogin } from '../helpers/auth.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
@@ -11,7 +11,7 @@ import { TEST_USERS, TEST_PASSWORD, TEST_SITES } from '@minsakthi/db';
 describe('Security & Authorization Suite (R01, R05, R11: T16, T22, T28)', () => {
   it('T16: Prevents role privilege escalation through client-controlled parameters', async () => {
     const repo = new MemoryTelemetryRepository();
-    const authService = new AuthService(repo,testAuthOptions);
+    const authService = new AuthService(repo);
 
     // Login as viewer
     const { accessToken, user } = await completeServiceLogin(authService,TEST_USERS.viewer.email);
@@ -26,7 +26,7 @@ describe('Security & Authorization Suite (R01, R05, R11: T16, T22, T28)', () => 
 
   it('T22: Sanitizes CSV export fields against formula injection (=, +, -, @ escaped)', async () => {
     const repo = new MemoryTelemetryRepository();
-    const authService = new AuthService(repo,testAuthOptions);
+    const authService = new AuthService(repo);
 
     const sample1 = {
       schemaVersion: 1 as const,

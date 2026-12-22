@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Mail, Lock, Eye, EyeOff, Zap, ShieldCheck, Loader2 } from 'lucide-react';
+import { X, UserRound, Lock, Eye, EyeOff, Zap, ShieldCheck, Loader2 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorBanner } from '../ErrorBanner';
 import './AuthModal.css';
-import { OtpVerification } from './OtpVerification';
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -18,16 +17,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   initialEmail = '',
 }) => {
-  const { login, register, challenge, pendingApproval, cancelChallenge, error, clearError } = useAuth();
+  const { login, error, clearError } = useAuth();
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  const [mode, setMode] = useState<'login' | 'register' | 'pending'>('login');
-  const [displayName, setDisplayName] = useState('');
-  const [siteId, setSiteId] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
@@ -36,7 +31,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isOpen) {
       setEmail(initialEmail || '');
       setPassword('');
-      setMode('login');
       setShowPassword(false);
       setFieldErrors({});
       setIsClosing(false);
@@ -51,7 +45,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const requestClose = React.useCallback(() => {
     if (isClosing || isSubmitting) return;
-    void cancelChallenge();
     const reduced =
       typeof window !== 'undefined' &&
       (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ||
@@ -69,7 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setIsClosing(false);
       onCloseRef.current();
     }, 220);
-  }, [isClosing, isSubmitting, cancelChallenge]);
+  }, [isClosing, isSubmitting]);
 
   useEffect(() => {
     return () => {
@@ -138,9 +131,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const nextErrors: { email?: string; password?: string } = {};
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      nextErrors.email = 'Enter your work email address.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextErrors.email = 'Enter a valid work email address.';
+      nextErrors.email = 'Enter your username.';
     }
 
     if (!password) {
@@ -160,13 +151,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    if (mode === 'register' && (!displayName.trim() || !/^[a-f0-9-]{36}$/i.test(siteId.trim()) || password.length < 12)) {
-      setFieldErrors({ password: 'Use at least 12 characters and enter your name and valid organization ID.' }); return;
-    }
     setIsSubmitting(true);
-    const ok = mode === 'register'
-      ? await register({ email:email.trim().toLowerCase(),password,displayName:displayName.trim(),siteId:siteId.trim() })
-      : await login(email.trim(), password);
+    const ok = await login(email.trim(), password);
     setPassword('');
     setIsSubmitting(false);
     if (ok) {
@@ -204,17 +190,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
 
-        {challenge ? <OtpVerification
-          onSuccess={() => { onClose(); onSuccess?.(); }}
-          onPending={() => setMode('pending')}
-          onBack={() => { void cancelChallenge(); setPassword(''); setMode('login'); window.setTimeout(() => dialogRef.current?.querySelector<HTMLInputElement>('#signin-email')?.focus(), 0); }}
-        /> : pendingApproval || mode === 'pending' ? <div className="auth-otp-stage auth-pending-state" role="status">
-          <div className="auth-brand-kicker">MIN-SAKTHI</div>
-          <ShieldCheck className="auth-security-icon" size={40} aria-hidden="true" />
-          <h2 id="auth-modal-title" className="auth-main-heading">Email verified.</h2>
-          <p id="auth-modal-description" className="auth-sub-text">Your account is awaiting organization approval. Your administrator must approve access before you can sign in.</p>
-          <button type="button" className="auth-text-btn" onClick={() => { void cancelChallenge(); setMode('login'); }}>Back to Sign In</button>
-        </div> : <>
         {/* Modal Header with MIN-SAKTHI Editorial Serif Typography */}
         <div className="auth-header-wrapper">
           <div className="auth-brand-kicker">MIN-SAKTHI</div>
@@ -225,12 +200,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
 
           <h2 id="auth-modal-title" className="auth-main-heading">
-            {mode === 'register' ? 'Join your' : 'Welcome to'}
-            <span className="auth-heading-accent">{mode === 'register' ? 'workspace.' : 'Min-Sakthi.'}</span>
+            Welcome to
+            <span className="auth-heading-accent">Min-Sakthi.</span>
           </h2>
 
           <p id="auth-modal-description" className="auth-sub-text">
-            {mode === 'register' ? 'Verify your work email, then request organization approval.' : 'Sign in to your energy intelligence workspace.'}
+            Sign in with the account provided by your administrator.
           </p>
         </div>
 
@@ -246,29 +221,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Form Controls */}
         <form onSubmit={handleSubmit} noValidate>
-          {mode === 'register' && <>
-            <div className="auth-input-group"><label htmlFor="signup-name" className="auth-input-label">Full name</label><input id="signup-name" className="auth-input-field auth-registration-input" autoComplete="name" value={displayName} required maxLength={120} onChange={e => setDisplayName(e.target.value)} /></div>
-            <div className="auth-input-group"><label htmlFor="signup-site" className="auth-input-label">Organization ID</label><input id="signup-site" className="auth-input-field auth-registration-input" value={siteId} required placeholder="Provided by your administrator" onChange={e => setSiteId(e.target.value)} /><p className="auth-registration-hint">Ask your administrator for your organization ID.</p></div>
-          </>}
-          {/* Work Email */}
           <div className="auth-input-group">
             <label htmlFor="signin-email" className="auth-input-label">
-              Work Email
+              Username
             </label>
             <div className="auth-input-container">
-              <Mail className="auth-input-icon" aria-hidden="true" />
+              <UserRound className="auth-input-icon" aria-hidden="true" />
               <input
                 id="signin-email"
-                type="email"
+                type="text"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
                   if (error) clearError();
                 }}
-                placeholder="name@company.com"
+                maxLength={255}
                 required
-                autoComplete="email"
+                autoComplete="username"
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={fieldErrors.email ? 'signin-email-error' : undefined}
                 className={`auth-input-field ${fieldErrors.email ? 'has-error' : ''}`}
@@ -299,9 +269,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 }}
                 placeholder="Enter your password"
                 required
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                minLength={mode === 'register' ? 12 : 8}
-                maxLength={mode === 'register' ? 128 : undefined}
+                autoComplete="current-password"
+                maxLength={128}
                 aria-invalid={Boolean(fieldErrors.password)}
                 aria-describedby={fieldErrors.password ? 'signin-password-error' : undefined}
                 className={`auth-input-field has-toggle ${fieldErrors.password ? 'has-error' : ''}`}
@@ -326,19 +295,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
           </div>
 
-          {/* Remember Me */}
-          {mode === 'login' && <div className="auth-options-row">
-            <label className="auth-checkbox-label">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="auth-checkbox-input"
-              />
-              <span>Remember me</span>
-            </label>
-          </div>}
-
           {/* Primary Burgundy Gradient Submit Button */}
           <button
             type="submit"
@@ -350,20 +306,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             ) : (
               <Zap className="w-4 h-4 auth-btn-icon" aria-hidden="true" />
             )}
-            <span>{isSubmitting ? 'Please wait…' : mode === 'register' ? 'Create Account' : 'Sign In'}</span>
+            <span>{isSubmitting ? 'Please wait…' : 'Sign In'}</span>
           </button>
         </form>
-        <button type="button" className="auth-text-btn auth-mode-toggle" disabled={isSubmitting} onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); setPassword(''); clearError(); setFieldErrors({}); }}>
-          {mode === 'register' ? 'Already have an account? Sign In' : 'New to Min-Sakthi? Create an account'}
-        </button>
-
-        </>}
-
         {/* Concise Customer-Friendly Session Assurance */}
         <div className="auth-security-notice">
           <ShieldCheck className="w-4 h-4 auth-security-icon" aria-hidden="true" />
           <span>
-            Protected by encrypted sessions and secure HttpOnly cookies.
+            Sessions use secure HttpOnly cookies.
           </span>
         </div>
       </div>

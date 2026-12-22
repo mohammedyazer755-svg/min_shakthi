@@ -1,11 +1,13 @@
-import { testAuthOptions, completeHttpLogin } from '../helpers/auth.js';
+import { completeHttpLogin } from '../helpers/auth.js';
 import http from 'node:http';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { io as ClientIo, type Socket as ClientSocket } from 'socket.io-client';
 import { AuthService } from '../../apps/server/src/auth/service.js';
 import { createAuthRouter, createMeRouter } from '../../apps/server/src/auth/routes.js';
+import { createUsersRouter } from '../../apps/server/src/routes/users.js';
+import { createDevicesRouter } from '../../apps/server/src/routes/devices.js';
 import { createTelemetryRouter } from '../../apps/server/src/routes/telemetry.js';
 import { MemoryTelemetryRepository } from '../../apps/server/src/storage/db.js';
 import { RealtimeSocketServer } from '../../apps/server/src/realtime/socket.js';
@@ -20,9 +22,10 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
 
   beforeAll(async () => {
     repo = new MemoryTelemetryRepository();
-    authService = new AuthService(repo,testAuthOptions);
+    authService = new AuthService(repo);
 
     const app = express();
+    app.set('trust proxy', 1);
     app.use(cookieParser());
     app.use(express.json());
 
@@ -31,6 +34,8 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
 
     app.use('/api/v1/auth', createAuthRouter(authService));
     app.use('/api/v1/me', createMeRouter(authService));
+    app.use('/api/v1/users', createUsersRouter(authService, repo));
+    app.use('/api/v1', createDevicesRouter(authService, repo));
     app.use('/api/v1', createTelemetryRouter(authService, repo));
 
     // Health ready
@@ -57,6 +62,76 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
+  });
+
+  it('allows only admins to create device accounts, and limits account access to the assigned device', async () => {
+    const api = `http://127.0.0.1:${serverPort}/api/v1`;
+    const details = { username: 'customer', password: TEST_PASSWORD, deviceId: 'prototype2' };
+    const post = (route: string, body: unknown, token?: string) => fetch(api + route, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(body),
+    });
+    expect((await post('/auth/register', details)).status).toBe(404);
+    expect((await post('/auth/otp/verify', { code: '123456' })).status).toBe(404);
+    expect((await post('/users/accounts', details)).status).toBe(401);
+    const admin = await authService.login({ email: TEST_USERS.admin.email, password: TEST_PASSWORD });
+    expect((await post('/users/accounts', details, admin.accessToken)).status).toBe(201);
+    const response = await post('/auth/login', { username: details.username, password: details.password });
+    expect(response.status).toBe(200);
+    const viewer = await response.json();
+    expect(viewer.user).toMatchObject({ role: 'viewer', deviceId: 'prototype2' });
+    expect((await post('/users/accounts', details, viewer.accessToken)).status).toBe(403);
+    const options = { headers: { Authorization: `Bearer ${viewer.accessToken}` } };
+    const devices = `${api}/sites/${viewer.user.siteId}/devices`;
+    const list = await fetch(devices, options).then(res => res.json());
+    expect(list.devices.map((device: { rawDeviceId: string }) => device.rawDeviceId)).toEqual(['prototype2']);
+    expect((await fetch(devices + '/prototype2/latest', options)).status).toBe(200);
+    expect((await fetch(devices + '/prototype1/latest', options)).status).toBe(403);
+    const socket = ClientIo(`http://127.0.0.1:${serverPort}`, {
+      auth: { token: viewer.accessToken }, transports: ['websocket'], reconnection: false,
+    });
+    try {
+      const result = await new Promise(resolve => {
+        socket.on('connect', () => socket.emit('device:subscribe', {
+          siteId: viewer.user.siteId, deviceId: 'prototype1', requestId: 'denied', selectionGeneration: 1,
+        }, resolve));
+      });
+      expect(result).toEqual({ status: 'error', error: 'DEVICE_ACCESS_DENIED' });
+    } finally { socket.disconnect(); }
+  });
+
+  it('accepts the HTTPS proxy origin and preserves a refresh cookie through a temporary database error', async () => {
+    const url = `http://127.0.0.1:${serverPort}/api/v1/auth`;
+    const origin = 'https://dashboard.example.test';
+    const headers = {
+      Origin: origin,
+      'X-Forwarded-Proto': 'https',
+      'X-Forwarded-Host': 'dashboard.example.test',
+      'Content-Type': 'application/json',
+    };
+    const login = (requestHeaders: typeof headers) => fetch(url + '/login', {
+      method: 'POST',
+      headers: requestHeaders,
+      body: JSON.stringify({ username: TEST_USERS.admin.email, password: TEST_PASSWORD }),
+    });
+    expect((await login({ ...headers, Origin: 'https://other.example.test' })).status).toBe(403);
+    const response = await login(headers);
+    expect(response.status).toBe(200);
+    const cookie = response.headers.get('set-cookie')!.split(';')[0]!;
+    const refresh = () => fetch(url + '/refresh', {
+      method: 'POST', headers: { ...headers, Cookie: cookie },
+    });
+    const unavailable = vi.spyOn(repo, 'getSessionByRefreshHash')
+      .mockRejectedValueOnce(new Error('DATABASE_UNAVAILABLE'));
+    try {
+      const failure = await refresh();
+      expect(failure.status).toBe(503);
+      expect(failure.headers.has('set-cookie')).toBe(false);
+      expect((await refresh()).status).toBe(200);
+    } finally {
+      unavailable.mockRestore();
+    }
   });
 
   it('T15: Login issues access token in body, rotating refresh cookie, and prevents unauthorized access after logout', async () => {
@@ -134,7 +209,7 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
         password: TEST_PASSWORD,
       }),
     });
-    const isolatedAuth = await completeHttpLogin(isolatedLoginRes,`http://127.0.0.1:${serverPort}`,TEST_USERS.isolatedUser.email);
+    const isolatedAuth = await completeHttpLogin(isolatedLoginRes);
     const isolatedToken = isolatedAuth.accessToken;
 
     // 2. Attempt to query prototype1 (which belongs to site_default)
@@ -233,15 +308,14 @@ describe('Authentication, Authorization and Realtime Socket Suite (R05, R06, R07
     expect(snap2.selectionGeneration).toBeGreaterThan(snap1.selectionGeneration);
   });
 
-  it('rejects a temporary OTP challenge as a realtime socket credential', async () => {
-    const challenge = await authService.login({ email:TEST_USERS.viewer.email,password:TEST_PASSWORD });
-    if (!('requiresOtp' in challenge)) throw new Error('OTP challenge expected');
+  it('rejects a refresh token as a realtime socket credential', async () => {
+    const session = await authService.login({ email:TEST_USERS.viewer.email,password:TEST_PASSWORD });
     const client: ClientSocket = ClientIo(`http://127.0.0.1:${serverPort}`, {
-      path:'/socket.io/',auth:{ token:challenge.challengeToken },transports:['websocket'],reconnection:false,
+      path:'/socket.io/',auth:{ token:session.refreshToken },transports:['websocket'],reconnection:false,
     });
     try {
       const error = await new Promise<Error>((resolve,reject) => {
-        client.on('connect',() => reject(new Error('Challenge incorrectly authenticated a socket')));
+        client.on('connect',() => reject(new Error('Refresh token incorrectly authenticated a socket')));
         client.on('connect_error',resolve);
       });
       expect(error.message).toContain('Invalid or expired token');

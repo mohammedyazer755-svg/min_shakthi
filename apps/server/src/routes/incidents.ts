@@ -36,7 +36,7 @@ export function createIncidentsRouter(
 
     try {
       const result = await repo.getIncidents(siteId, {
-        deviceId: typeof deviceId === 'string' ? deviceId : undefined,
+        deviceId: req.sessionContext!.user.deviceId ?? (typeof deviceId === 'string' ? deviceId : undefined),
         state: state === 'evaluating' || state === 'resolved' || state === 'acknowledged' ? state : undefined,
         type: type === 'electrical_breach' || type === 'device_interruption' || type === 'transport_outage' ? type : undefined,
         limit: limit ? Number(limit) : 50,
@@ -65,7 +65,7 @@ export function createIncidentsRouter(
 
     try {
       const incident = await repo.getIncidentById(siteId, incidentId);
-      if (!incident) {
+      if (!incident || (req.sessionContext!.user.deviceId && req.sessionContext!.user.deviceId !== incident.deviceId)) {
         res.status(404).json({ error: 'INCIDENT_NOT_FOUND' });
         return;
       }
@@ -122,7 +122,7 @@ export function createIncidentsRouter(
 
     try {
       const incident = await repo.getIncidentById(siteId, incidentId);
-      if (!incident) {
+      if (!incident || (req.sessionContext!.user.deviceId && req.sessionContext!.user.deviceId !== incident.deviceId)) {
         res.status(404).json({ error: 'INCIDENT_NOT_FOUND' });
         return;
       }
@@ -180,7 +180,7 @@ export function createIncidentsRouter(
 
     try {
       const incident = await repo.getIncidentById(siteId, incidentId);
-      if (!incident) {
+      if (!incident || (req.sessionContext!.user.deviceId && req.sessionContext!.user.deviceId !== incident.deviceId)) {
         res.status(404).send('<h1>Incident Not Found</h1>');
         return;
       }

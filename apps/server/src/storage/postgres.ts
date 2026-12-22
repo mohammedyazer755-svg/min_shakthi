@@ -8,8 +8,12 @@ import type {
 } from '@minsakthi/contracts';
 import type {
   DbAuditLog, DbChannel, DbDevice, DbSession, DbUser,
-  HistoryQueryResult, ITelemetryRepository, PendingAccount,
+  HistoryQueryResult, ITelemetryRepository,
 } from './db.js';
+
+// MQTT IDs take precedence over the legacy database UUID lookup.
+const deviceLookup = `SELECT * FROM devices WHERE site_id=$1 AND (raw_device_id=$2 OR id::text=$2)
+  ORDER BY (raw_device_id=$2) DESC, (source_namespace='default') DESC, id LIMIT 1`;
 
 const sessionColumns = `id, user_id AS "userId", access_token_hash AS "accessTokenHash",
   refresh_family_id AS "refreshFamilyId", refresh_hash AS "refreshHash",
@@ -77,47 +81,35 @@ export class PostgresTelemetryRepository implements ITelemetryRepository {
       FROM users WHERE normalized_email=$1`, [email.trim().toLowerCase()]);
     return rows[0] ?? null;
   }
-  async createPendingAccount(user: DbUser, siteId: string): Promise<boolean> {
-    return this.transaction(async client => {
-      const site = await client.query('SELECT id FROM sites WHERE id=$1', [siteId]);
-      if (!site.rowCount) return false;
-      const inserted = await client.query(`INSERT INTO users(id,normalized_email,password_hash,display_name,disabled_at)
-        VALUES($1,$2,$3,$4,NOW()) ON CONFLICT(normalized_email) DO NOTHING RETURNING id`,
-        [user.id,user.email,user.passwordHash,user.displayName]);
-      if (!inserted.rowCount) return false;
-      await client.query('INSERT INTO account_requests(user_id,site_id) VALUES($1,$2)', [user.id,siteId]);
-      return true;
-    });
-  }
-  async verifyPendingEmail(userId: string): Promise<void> {
-    await this.query('UPDATE account_requests SET email_verified_at=NOW() WHERE user_id=$1 AND approved_at IS NULL', [userId]);
-  }
-  async isPendingAccount(userId: string): Promise<boolean> {
-    const { rows } = await this.query('SELECT user_id FROM account_requests WHERE user_id=$1 AND approved_at IS NULL', [userId]);
-    return rows.length > 0;
-  }
-  async getPendingAccountStatus(userId: string): Promise<'unverified' | 'verified' | null> {
-    const { rows } = await this.query<{ verified: boolean }>('SELECT (email_verified_at IS NOT NULL) AS verified FROM account_requests WHERE user_id=$1 AND approved_at IS NULL', [userId]);
-    return rows[0] ? (rows[0].verified ? 'verified' : 'unverified') : null;
-  }
-  async listPendingAccounts(siteId: string): Promise<PendingAccount[]> {
-    const { rows } = await this.query<PendingAccount>(`SELECT u.id AS "userId",u.normalized_email AS email,
-      u.display_name AS "displayName",(r.email_verified_at IS NOT NULL) AS "emailVerified"
-      FROM account_requests r JOIN users u ON u.id=r.user_id WHERE r.site_id=$1 AND r.approved_at IS NULL
-      ORDER BY r.created_at DESC LIMIT 100`, [siteId]);
-    return rows;
-  }
-  async approvePendingAccount(userId: string, siteId: string, actorId: string): Promise<boolean> {
-    return this.transaction(async client => {
-      const { rows } = await client.query(`UPDATE account_requests SET approved_at=NOW(),approved_by=$3
-        WHERE user_id=$1 AND site_id=$2 AND email_verified_at IS NOT NULL AND approved_at IS NULL
-        AND EXISTS(SELECT 1 FROM memberships WHERE user_id=$3 AND site_id=$2 AND role='admin') RETURNING user_id`, [userId,siteId,actorId]);
-      if (!rows.length) return false;
-      await client.query("INSERT INTO memberships(user_id,site_id,role) VALUES($1,$2,'viewer')", [userId,siteId]);
-      await client.query('UPDATE users SET disabled_at=NULL WHERE id=$1', [userId]);
+  async createDeviceAccount(user: DbUser, siteId: string, actorId: string, deviceId: string, channels?: string[]): Promise<void> {
+    await this.transaction(async client => {
+      const actor = await client.query(`SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
+        WHERE m.user_id=$1 AND m.site_id=$2 AND m.role='admin' AND u.disabled_at IS NULL FOR SHARE OF m,u`, [actorId, siteId]);
+      if (!actor.rowCount) throw new Error('FORBIDDEN');
+
+      const inserted = await client.query(`INSERT INTO users(id,normalized_email,password_hash,display_name)
+        VALUES($1,$2,$3,$4) ON CONFLICT(normalized_email) DO NOTHING RETURNING id`,
+        [user.id, user.email, user.passwordHash, user.displayName]);
+      if (!inserted.rowCount) throw new Error('USERNAME_EXISTS');
+
+      if (channels) {
+        const device = await client.query<{ id: string }>(`INSERT INTO devices(site_id,raw_device_id)
+          VALUES($1,$2) ON CONFLICT(source_namespace,raw_device_id) DO NOTHING RETURNING id`, [siteId, deviceId]);
+        if (device.rows[0]) {
+          for (const [index, channel] of channels.entries()) {
+            await client.query(`INSERT INTO device_channels(device_id,raw_channel_id,display_slot,label)
+              VALUES($1,$2,$3,$4)`, [device.rows[0].id, channel, index + 1, 'Channel ' + (index + 1)]);
+          }
+        }
+      }
+      const device = await client.query<{ site_id: string; enabled: boolean }>(`SELECT site_id,enabled FROM devices
+        WHERE source_namespace='default' AND raw_device_id=$1 FOR SHARE`, [deviceId]);
+      if (!device.rows[0]) throw new Error('CHANNELS_REQUIRED');
+      if (device.rows[0].site_id !== siteId || !device.rows[0].enabled) throw new Error('DEVICE_UNAVAILABLE');
+      await client.query("INSERT INTO memberships(user_id,site_id,role,raw_device_id) VALUES($1,$2,'viewer',$3)",
+        [user.id, siteId, deviceId]);
       await client.query(`INSERT INTO audit_log(site_id,actor_id,action,target,after_json)
-        VALUES($1,$2,'account.approved',$3,$4)`, [siteId,actorId,userId,JSON.stringify({ role:'viewer' })]);
-      return true;
+        VALUES($1,$2,'account.created',$3,$4)`, [siteId, actorId, user.id, JSON.stringify({ deviceId, role: 'viewer' })]);
     });
   }
   async getUserById(id: string): Promise<DbUser | null> {
@@ -130,9 +122,10 @@ export class PostgresTelemetryRepository implements ITelemetryRepository {
     const { rows } = await this.query<{ role: UserRole }>('SELECT role FROM memberships WHERE user_id=$1 AND site_id=$2', [userId, siteId]);
     return rows[0]?.role ?? null;
   }
-  async getUserDefaultSite(userId: string): Promise<{ siteId: string; role: UserRole } | null> {
-    const { rows } = await this.query<{ siteId: string; role: UserRole }>('SELECT site_id AS "siteId", role FROM memberships WHERE user_id=$1 ORDER BY created_at, site_id LIMIT 1', [userId]);
-    return rows[0] ?? null;
+  async getUserDefaultSite(userId: string): Promise<{ siteId: string; role: UserRole; deviceId?: string } | null> {
+    const { rows } = await this.query<{ siteId: string; role: UserRole; deviceId?: string }>('SELECT site_id AS "siteId", role, raw_device_id AS "deviceId" FROM memberships WHERE user_id=$1 ORDER BY created_at, site_id LIMIT 1', [userId]);
+    const membership = rows[0];
+    return membership ? { ...membership, deviceId: membership.deviceId ?? undefined } : null;
   }
   async createSession(p: Parameters<ITelemetryRepository['createSession']>[0]): Promise<DbSession> {
     const { rows } = await this.query<DbSession>(`INSERT INTO sessions(user_id,access_token_hash,refresh_family_id,refresh_hash,expires_at,refresh_expires_at)
@@ -169,12 +162,12 @@ export class PostgresTelemetryRepository implements ITelemetryRepository {
   async getDevice(siteId: string, rawId: string): Promise<DbDevice | null> {
     const { rows } = await this.query<DbDevice>(`SELECT id,raw_device_id AS "rawDeviceId",site_id AS "siteId",enabled,
       expected_interval_ms AS "expectedIntervalMs",config_version AS "configVersion"
-      FROM devices WHERE site_id=$1 AND (raw_device_id=$2 OR id::text=$2)`, [siteId,rawId]);
+      FROM (${deviceLookup}) AS device`, [siteId,rawId]);
     return rows[0] ?? null;
   }
   async getDeviceChannels(siteId: string, deviceId: string): Promise<DbChannel[]> {
     const { rows } = await this.query<DbChannel>(`SELECT c.raw_channel_id AS "rawChannelId",c.display_slot AS "displaySlot",c.label,c.enabled
-      FROM device_channels c JOIN devices d ON c.device_id=d.id WHERE d.site_id=$1 AND (d.raw_device_id=$2 OR d.id::text=$2)
+      FROM device_channels c JOIN (${deviceLookup}) d ON c.device_id=d.id
       ORDER BY c.display_slot NULLS LAST,c.raw_channel_id`, [siteId,deviceId]);
     return rows;
   }

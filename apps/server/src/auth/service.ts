@@ -1,10 +1,9 @@
 import crypto from 'node:crypto';
-import type { AuthUser, LoginRequest, RegisterRequest, OtpChallengeResponse, UserRole } from '@minsakthi/contracts';
+import type { AuthUser, LoginRequest, CreateDeviceAccount, UserRole } from '@minsakthi/contracts';
 import { hashPassword, verifyPassword } from '@minsakthi/db';
 import { getTelemetryRepository, type ITelemetryRepository } from '../storage/db.js';
 import { PostgresTelemetryRepository } from '../storage/postgres.js';
 import { MemorySecurityStore, PostgresSecurityStore, type SecurityStore } from './store.js';
-import { sendVerificationEmail, type SendVerificationEmail } from './email.js';
 
 const ACCESS_TOKEN_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -21,31 +20,14 @@ export interface SessionContext {
   user: AuthUser;
 }
 
-interface Challenge {
-  userId: string; email: string; purpose: 'login' | 'register';
-  digest: string; attempts: number; expiresAt: number; resendAt: number;
-  deadline: number; consumed: boolean;
-}
-const EMPTY_CHALLENGE: Challenge = { userId:'',email:'',purpose:'login',digest:'',attempts:5,expiresAt:0,resendAt:0,deadline:0,consumed:true };
 const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(32).toString('hex'));
 export class AuthService {
   private readonly store: SecurityStore;
-  private readonly secret: string;
-  private readonly sendEmail: SendVerificationEmail;
-  constructor(private readonly repo: ITelemetryRepository = getTelemetryRepository(), options: {
-    store?: SecurityStore; secret?: string; sendEmail?: SendVerificationEmail;
-  } = {}) {
+  constructor(private readonly repo: ITelemetryRepository = getTelemetryRepository(), options: { store?: SecurityStore } = {}) {
     this.store = options.store ?? (repo instanceof PostgresTelemetryRepository ? new PostgresSecurityStore(repo.pool) : new MemorySecurityStore());
-    this.secret = options.secret ?? process.env['AUTH_OTP_SECRET'] ?? '';
-    this.sendEmail = options.sendEmail ?? sendVerificationEmail;
-    if (process.env['NODE_ENV'] === 'production' && (!(this.store instanceof PostgresSecurityStore) || this.secret.length < 32)) {
-      throw new Error('Persistent authentication storage and AUTH_OTP_SECRET (32+ characters) are required.');
+    if (process.env['NODE_ENV'] === 'production' && !(this.store instanceof PostgresSecurityStore)) {
+      throw new Error('Persistent authentication storage is required.');
     }
-  }
-
-  private digest(value: string): string {
-    if (this.secret.length < 32) throw new Error('AUTH_UNAVAILABLE');
-    return crypto.createHmac('sha256', this.secret).update(value).digest('hex');
   }
 
   async rateLimit(scope: string, value: string, maximum: number, windowMs = 15 * 60 * 1000): Promise<void> {
@@ -56,102 +38,23 @@ export class AuthService {
     if (count > maximum) throw new Error('RATE_LIMITED');
   }
 
-  private describe(challenge: Challenge): OtpChallengeResponse {
-    const [name = '', domain = ''] = challenge.email.split('@');
-    return { requiresOtp:true,maskedEmail:`${name.slice(0,1)}•••@${domain}`,expiresAt:challenge.expiresAt,resendAt:challenge.resendAt,purpose:challenge.purpose };
+  async createDeviceAccount(req: CreateDeviceAccount, actor: SessionContext) {
+    if (actor.role !== 'admin') throw new Error('FORBIDDEN');
+    return this.repo.createDeviceAccount({
+      id: crypto.randomUUID(),
+      email: req.username,
+      displayName: req.username,
+      passwordHash: hashPassword(req.password),
+      disabledAt: null,
+    }, actor.siteId, actor.userId, req.deviceId, req.channels);
   }
-
-  private async beginChallenge(userId: string, email: string, purpose: Challenge['purpose']) {
-    await this.rateLimit('delivery-account', email, 5);
-    const challengeToken = crypto.randomBytes(32).toString('hex');
-    const key = hashToken(challengeToken);
-    const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
-    const now = Date.now();
-    const challenge: Challenge = { userId,email,purpose,digest:this.digest(`${key}:${code}`),attempts:0,
-      expiresAt:now+300000,resendAt:now+45000,deadline:now+15*60000,consumed:false };
-    // Delivery must succeed before a usable challenge is persisted or returned.
-    await this.sendEmail(email, code);
-    await this.store.update(`challenge:${key}`, challenge, challenge.deadline, () => undefined);
-    return { ...this.describe(challenge), challengeToken };
-  }
-
-  async register(req: RegisterRequest) {
-    await this.rateLimit('register-account', req.email, 5);
-    const userId = crypto.randomUUID();
-    const created = await this.repo.createPendingAccount({ id:userId,email:req.email,displayName:req.displayName,
-      passwordHash:hashPassword(req.password),disabledAt:new Date() }, req.siteId);
-    if (!created) throw new Error('INVALID_CREDENTIALS');
-    return this.beginChallenge(userId, req.email, 'register');
-  }
-
-  async cancelChallenge(token?: string): Promise<void> {
-    if (!token) return;
-    await this.store.update(`challenge:${hashToken(token)}`, EMPTY_CHALLENGE, Date.now()+900000, c => { c.consumed = true; });
-  }
-
-  async resendChallenge(token: string): Promise<OtpChallengeResponse> {
-    const key = hashToken(token);
-    const result = await this.store.update(`challenge:${key}`, EMPTY_CHALLENGE, Date.now()+900000, async c => {
-      if (c.consumed || c.deadline <= Date.now() || c.attempts >= 5) return new Error('INVALID_OTP');
-      if (c.resendAt > Date.now()) return new Error('RESEND_COOLDOWN');
-      await this.rateLimit('delivery-account', c.email, 5);
-      let code: string;
-      do { code = crypto.randomInt(0,1000000).toString().padStart(6,'0'); }
-      while (this.digest(`${key}:${code}`) === c.digest);
-      // On provider failure the transaction rolls back: no falsely reported delivery.
-      await this.sendEmail(c.email,code);
-      c.digest = this.digest(`${key}:${code}`);
-      c.expiresAt = Math.min(Date.now()+300000,c.deadline);
-      c.resendAt = Date.now()+45000;
-      // Attempts intentionally do not reset on resend.
-      return this.describe(c);
-    });
-    if (result instanceof Error) throw result;
-    return result;
-  }
-
-  async verifyChallenge(token: string, code: string) {
-    const key = hashToken(token);
-    const result = await this.store.update(`challenge:${key}`, EMPTY_CHALLENGE, Date.now()+900000, c => {
-      if (c.consumed || c.attempts >= 5 || c.deadline <= Date.now()) return new Error('INVALID_OTP');
-      if (c.expiresAt <= Date.now()) return new Error('EXPIRED_OTP');
-      c.attempts++;
-      const digest = this.digest(`${key}:${code}`);
-      if (!crypto.timingSafeEqual(Buffer.from(c.digest,'hex'),Buffer.from(digest,'hex'))) return new Error('INVALID_OTP');
-      c.consumed = true;
-      return { ...c };
-    });
-    if (result instanceof Error) throw result;
-    if (result.purpose === 'register') {
-      await this.repo.verifyPendingEmail(result.userId);
-      return { pendingApproval:true as const };
-    }
-    // Re-read the user and trusted membership after OTP; disabled/pending accounts cannot sign in.
-    return this.createAuthenticatedSession(result.userId);
-  }
-
-  async approveAccount(userId: string, siteId: string, actorId: string) {
-    return this.repo.approvePendingAccount(userId,siteId,actorId);
-  }
-  async listPendingAccounts(siteId: string) { return this.repo.listPendingAccounts(siteId); }
 
   public async login(req: LoginRequest) {
-    await this.rateLimit('password-account', req.email.toLowerCase().trim(), 10);
-    const user = await this.repo.getUserByEmail(req.email);
+    const username = ('username' in req ? req.username : req.email).trim().toLowerCase();
+    await this.rateLimit('password-account', username, 10);
+    const user = await this.repo.getUserByEmail(username);
     const valid = verifyPassword(req.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-    if (!user || !valid) throw new Error('INVALID_CREDENTIALS');
-    if (user.disabledAt) {
-      // A registration with failed initial delivery can restart email verification with its password.
-      const approval = await this.repo.getPendingAccountStatus(user.id);
-      if (approval === 'verified') return { pendingApproval:true as const };
-      if (approval === 'unverified') return this.beginChallenge(user.id,user.email,'register');
-      throw new Error('INVALID_CREDENTIALS');
-    }
-    const membership = await this.repo.getUserDefaultSite(user.id);
-    if (!membership) throw new Error('INVALID_CREDENTIALS');
-    if (membership.role !== 'admin' || process.env['AUTH_REQUIRE_ADMIN_OTP'] === 'true') {
-      return this.beginChallenge(user.id,user.email,'login');
-    }
+    if (!user || !valid || user.disabledAt) throw new Error('INVALID_CREDENTIALS');
     return this.createAuthenticatedSession(user.id);
   }
 
@@ -165,6 +68,7 @@ export class AuthService {
       displayName: user.displayName,
       role: defaultMembership.role,
       siteId: defaultMembership.siteId,
+      deviceId: defaultMembership.deviceId,
     };
 
     const accessToken = crypto.randomBytes(32).toString('hex');
@@ -244,14 +148,13 @@ export class AuthService {
       refreshExpiresAt,
     });
 
-    const user = await this.repo.getUserById(session.userId);
-
     const authUser: AuthUser = {
       id: session.userId,
-      email: user?.email ?? 'user@minsakthi.local',
-      displayName: user?.displayName ?? 'User',
+      email: activeUser.email,
+      displayName: activeUser.displayName,
       role: defaultMembership.role,
       siteId: defaultMembership.siteId,
+      deviceId: defaultMembership.deviceId,
     };
 
     return {
@@ -302,6 +205,7 @@ export class AuthService {
         displayName: user?.displayName ?? 'User',
         role: defaultMembership.role,
         siteId: defaultMembership.siteId,
+        deviceId: defaultMembership.deviceId,
       },
     };
   }

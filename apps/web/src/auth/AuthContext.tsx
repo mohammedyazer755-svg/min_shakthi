@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import type { AuthUser, LoginResponse, OtpChallengeResponse, RegisterRequest } from '@minsakthi/contracts';
+import { LoginResponseSchema, type AuthUser, type LoginResponse } from '@minsakthi/contracts';
 import { API_BASE } from '../api';
 
 interface AuthContextType {
@@ -7,15 +7,23 @@ interface AuthContextType {
   accessToken: string | null;
   status: 'loading' | 'authenticated' | 'unauthenticated';
   error: string | null;
-  login: (email: string, pass: string) => Promise<boolean>;
-  challenge: OtpChallengeResponse | null;
-  pendingApproval: boolean;
-  register: (data: RegisterRequest) => Promise<boolean>;
-  verifyOtp: (code: string, onVerified?: () => void) => Promise<'authenticated' | 'pending' | false>;
-  resendOtp: () => Promise<boolean>;
-  cancelChallenge: () => Promise<void>;
+  login: (username: string, pass: string) => Promise<boolean>;
   logout: () => Promise<void>;
   clearError: () => void;
+}
+
+class RetryableRefreshError extends Error {}
+
+let refreshInFlight: Promise<LoginResponse> | undefined;
+function refreshSession(): Promise<LoginResponse> {
+  refreshInFlight ??= (async () => {
+    const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, { method: 'POST', credentials: 'include' })
+      .catch(() => { throw new RetryableRefreshError('Unable to connect'); });
+    if (response.status >= 500) throw new RetryableRefreshError('Session service unavailable');
+    if (!response.ok) throw new Error('Session expired');
+    return LoginResponseSchema.parse(await response.json());
+  })().finally(() => { refreshInFlight = undefined; });
+  return refreshInFlight;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -26,8 +34,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [status, setStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading');
   const [error, setError] = useState<string | null>(null);
 
-  const [challenge, setChallenge] = useState<OtpChallengeResponse | null>(null);
-  const [pendingApproval, setPendingApproval] = useState(false);
   const operation = useRef(0);
   const clearError = useCallback(() => setError(null), []);
 
@@ -38,22 +44,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     async function silentRefresh() {
       try {
-        const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-        });
-
-        if (res.ok) {
-          const data = (await res.json()) as LoginResponse;
-          if (mounted && id === operation.current) {
-            setAccessToken(data.accessToken);
-            setUser(data.user);
-            setStatus('authenticated');
-          }
-        } else {
-          if (mounted && id === operation.current) {
-            setStatus('unauthenticated');
-          }
+        const data = await refreshSession();
+        if (mounted && id === operation.current) {
+          setAccessToken(data.accessToken);
+          setUser(data.user);
+          setStatus('authenticated');
         }
       } catch {
         if (mounted && id === operation.current) {
@@ -73,96 +68,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!accessToken) return;
     let active = true;
-    const timer = setTimeout(async () => {
+    const id = operation.current;
+    async function refresh() {
+      if (!active || id !== operation.current) return;
       try {
-        const response = await fetch(`${API_BASE}/api/v1/auth/refresh`,{ method:'POST',credentials:'include' });
-        if (!response.ok) throw new Error('Session expired');
-        const data = await response.json() as LoginResponse;
-        if (active) { setAccessToken(data.accessToken); setUser(data.user); }
-      } catch {
-        if (active) { setAccessToken(null); setUser(null); setStatus('unauthenticated'); }
+        const data = await refreshSession();
+        if (active && id === operation.current) { setAccessToken(data.accessToken); setUser(data.user); }
+      } catch (error) {
+        if (!active || id !== operation.current) return;
+        if (error instanceof RetryableRefreshError) {
+          timer = setTimeout(refresh, 5000);
+          return;
+        }
+        setAccessToken(null);
+        setUser(null);
+        setStatus('unauthenticated');
       }
-    },4*60*1000);
-    return () => { active=false; clearTimeout(timer); };
+    }
+    let timer = setTimeout(refresh, 4 * 60 * 1000);
+    return () => { active = false; clearTimeout(timer); };
   },[accessToken]);
 
-  const request = useCallback(async (path: string, body?: unknown) => {
-    const res = await fetch(`${API_BASE}/api/v1/auth/${path}`, {
-      method:'POST',credentials:'include',headers:{ 'Content-Type':'application/json' },
-      body:body === undefined ? undefined : JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Unable to complete authentication. Please try again.');
-    return data;
-  },[]);
-
-  const acceptSession = useCallback((data: LoginResponse) => {
-    setPendingApproval(false);
-    setChallenge(null);
-    setAccessToken(data.accessToken);
-    setUser(data.user);
-    setStatus('authenticated');
-  },[]);
-
-  const startAuthentication = useCallback(async (path: string, body: unknown): Promise<boolean> => {
+  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
     const id = ++operation.current;
     setError(null);
-    setPendingApproval(false);
     try {
-      const data = await request(path,body);
+      const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.message || 'Sign-in is temporarily unavailable.');
+      const data = LoginResponseSchema.safeParse(body);
+      if (!data.success) throw new Error('The server did not return a sign-in session.');
       if (id !== operation.current) return false;
-      if (data.pendingApproval) { setChallenge(null); setPendingApproval(true); return false; }
-      if (data.requiresOtp) { setChallenge(data); return false; }
-      acceptSession(data);
+      setAccessToken(data.data.accessToken);
+      setUser(data.data.user);
+      setStatus('authenticated');
       return true;
     } catch (err) {
-      if (id === operation.current) setError(err instanceof Error ? err.message : 'Unable to connect. Please try again.');
+      if (id === operation.current) setError(err instanceof Error ? err.message : 'Unable to connect.');
       return false;
     }
-  },[request,acceptSession]);
-
-  const login = useCallback((email: string,password: string) => startAuthentication('login',{ email,password }),[startAuthentication]);
-  const register = useCallback((data: RegisterRequest) => startAuthentication('register',data),[startAuthentication]);
-  const verifyOtp = useCallback(async (code: string, onVerified?: () => void): Promise<'authenticated' | 'pending' | false> => {
-    const id = operation.current;
-    setError(null);
-    try {
-      const data = await request('otp/verify',{ code });
-      if (id !== operation.current) return false;
-      if (data.pendingApproval) { setChallenge(null); setPendingApproval(true); return 'pending'; }
-      onVerified?.();
-      await new Promise(resolve => window.setTimeout(resolve, 450));
-      if (id !== operation.current) return false;
-      acceptSession(data);
-      return 'authenticated';
-    } catch (err) { setError((err as Error).message); return false; }
-  },[request,acceptSession]);
-  const resendOtp = useCallback(async () => {
-    const id = operation.current;
-    setError(null);
-    try {
-      const data = await request('otp/resend');
-      if (id !== operation.current) return false;
-      setChallenge(data); return true;
-    } catch (err) { setError((err as Error).message); return false; }
-  },[request]);
-  const cancelChallenge = useCallback(async () => {
-    ++operation.current;
-    setChallenge(null); setError(null);
-    setPendingApproval(false);
-    try { await request('otp/cancel'); } catch { /* The challenge still expires server-side. */ }
-  },[request]);
+  }, []);
 
   const logout = useCallback(async () => {
+    ++operation.current;
     try {
+      await refreshInFlight?.catch(() => undefined);
       await fetch(`${API_BASE}/api/v1/auth/logout`, {
         method: 'POST',
         credentials: 'include',
       });
     } finally {
-      ++operation.current;
-      setChallenge(null);
-      setPendingApproval(false);
       setAccessToken(null);
       setUser(null);
       setStatus('unauthenticated');
@@ -177,12 +137,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         status,
         error,
         login,
-        challenge,
-        pendingApproval,
-        register,
-        verifyOtp,
-        resendOtp,
-        cancelChallenge,
         logout,
         clearError,
       }}

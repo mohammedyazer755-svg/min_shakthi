@@ -2,17 +2,7 @@ import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 
 export function validateProductionAuthConfiguration(env) {
-  const missing = [];
-  if (!env.DATABASE_URL) missing.push('DATABASE_URL');
-  if ((env.AUTH_OTP_SECRET ?? '').length < 32) missing.push('AUTH_OTP_SECRET (32+ characters)');
-  const provider = env.AUTH_EMAIL_PROVIDER || (env.SMTP_HOST ? 'smtp' : 'resend');
-  if (provider === 'smtp') {
-    for (const key of ['SMTP_HOST','SMTP_USER','SMTP_PASS']) if (!env[key]) missing.push(key);
-    if (![465,587].includes(Number(env.SMTP_PORT || '465'))) missing.push('SMTP_PORT (465 or 587)');
-  } else if (provider === 'resend') {
-    for (const key of ['RESEND_API_KEY','AUTH_EMAIL_FROM']) if (!env[key]) missing.push(key);
-  } else missing.push('AUTH_EMAIL_PROVIDER (smtp or resend)');
-  if (missing.length) throw new Error(`Production authentication configuration missing: ${missing.join(', ')}. Add these privately in Vercel Production environment variables.`);
+  if (!env.DATABASE_URL?.trim()) throw new Error('DATABASE_URL is required for production authentication.');
 }
 
 export async function prepareAuthProduction(env = process.env) {
@@ -22,9 +12,6 @@ export async function prepareAuthProduction(env = process.env) {
   }
   validateProductionAuthConfiguration(env);
   const { runMigrations } = await import('../packages/db/dist/migrate.js');
-  const { verifyEmailDeliveryConfiguration } = await import('../apps/server/dist/auth/email.js');
-  await verifyEmailDeliveryConfiguration();
-  console.log('[AUTH RELEASE] Email transport configuration verified.');
   const connectionString = env.DATABASE_URL_UNPOOLED || env.POSTGRES_URL_NON_POOLING || env.DATABASE_URL;
   await runProductionAuthMigrations(connectionString,runMigrations);
 }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { AuthService } from '../auth/service.js';
-import { requireAuth, requireSiteAccess, requireSiteRole } from '../auth/middleware.js';
+import { requireAssignedDevice, requireAuth, requireSiteAccess, requireSiteRole } from '../auth/middleware.js';
 import { type ITelemetryRepository, getTelemetryRepository } from '../storage/db.js';
 import { PostgresTelemetryRepository } from '../storage/postgres.js';
 import { IngestMetrics } from '../observability/metrics.js';
@@ -18,12 +18,14 @@ export function createDevicesRouter(
 
   router.use(requireAuth(authService));
   router.use(requireSiteAccess());
+  router.param('deviceId', requireAssignedDevice);
 
   // GET /api/v1/sites/:siteId/devices (List configured site devices)
   router.get('/sites/:siteId/devices', async (req, res) => {
     const siteId = req.params['siteId'] as string;
     try {
-      const devices = await repo.listDevices(siteId);
+      const assigned = req.sessionContext!.user.deviceId;
+      const devices = (await repo.listDevices(siteId)).filter(device => !assigned || device.rawDeviceId === assigned);
       res.status(200).json({
         siteId,
         devices: devices.map((d) => ({

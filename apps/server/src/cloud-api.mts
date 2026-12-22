@@ -3,7 +3,7 @@ import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { AuthService } from './auth/service.js';
-import { createAuthRouter, createMeRouter } from './auth/routes.js';
+import { allowsRequestOrigin, createAuthRouter, createMeRouter } from './auth/routes.js';
 import { createTelemetryRouter } from './routes/telemetry.js';
 import { createReportsRouter } from './routes/reports.js';
 import { createAlertsRouter } from './routes/alerts.js';
@@ -24,15 +24,9 @@ app.use(cookieParser());
 app.use(express.json({ limit: '16kb' }));
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
-  // Cookie endpoints accept same-origin requests; bearer-auth APIs remain usable by devices/tools.
-  const origin = req.headers.origin;
-  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host;
-  if (origin && req.method !== 'GET') {
-    const originHost = new URL(origin).host;
-    if (originHost !== host && originHost !== req.headers.host) {
-      res.status(403).json({ error: 'ORIGIN_DENIED', message: `Origin ${originHost} does not match host ${host}` });
-      return;
-    }
+  if (req.method !== 'GET' && !allowsRequestOrigin(req)) {
+    res.status(403).json({ error: 'ORIGIN_DENIED', message: 'Open the app using its configured website address.' });
+    return;
   }
   next();
 });
