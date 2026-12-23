@@ -6,10 +6,9 @@
     },
     "daemons":  {
                     "mqtt":  {
-                                 "root":  ".",
-                                 "entrypoint":  "Dockerfile",
+                                 "image":  "vcr.vercel.com/mohammedyazer755-7432s-projects/min-shakthi/daemon.mqtt@sha256:d1c496b284af21995333f17441a99237413a1be5a3336131c2dc4c024a25311e",
                                  "instances":  {
-                                                   "iad1":  1
+                                                   "iad1":  0
                                                },
                                  "resources":  {
                                                    "requests":  {
