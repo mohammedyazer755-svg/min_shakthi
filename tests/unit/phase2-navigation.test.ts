@@ -26,7 +26,7 @@ describe('Phase 2 Navigation, Roles, and Workspace Shell Suite', () => {
       expect(normalizeRoute('/preferences')).toBe('/settings');
       expect(normalizeRoute('/account')).toBe('/settings');
       expect(normalizeRoute('/insights')).toBe('/insights/trends');
-      expect(normalizeRoute('/manage')).toBe('/manage/devices');
+      expect(normalizeRoute('/manage')).toBe('/manage/accounts');
       expect(normalizeRoute('/')).toBe('/overview');
       expect(normalizeRoute('/overview/')).toBe('/overview');
     });
@@ -90,6 +90,9 @@ describe('Phase 2 Navigation, Roles, and Workspace Shell Suite', () => {
       expect(getRequiredRoleForRoute('/manage/diagnostics')).toBe('operator');
       expect(getRequiredRoleForRoute('/manage/devices')).toBe('admin');
       expect(getRequiredRoleForRoute('/manage/audit')).toBe('admin');
+      expect(getRequiredRoleForRoute('/manage/accounts')).toBe('admin');
+      expect(canAccessRoute('viewer', '/manage/accounts')).toBe(false);
+      expect(canAccessRoute('operator', '/manage/accounts')).toBe(false);
     });
   });
 
@@ -113,7 +116,7 @@ describe('Phase 2 Navigation, Roles, and Workspace Shell Suite', () => {
       expect(operatorManage.map((n) => n.id)).toEqual(['manage-diagnostics']);
 
       const adminManage = getVisibleManageNav('admin');
-      expect(adminManage.map((n) => n.id)).toEqual(['manage-devices', 'manage-diagnostics', 'manage-audit']);
+      expect(adminManage.map((n) => n.id)).toEqual(['manage-accounts']);
     });
   });
 

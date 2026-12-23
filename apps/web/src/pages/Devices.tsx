@@ -194,7 +194,7 @@ export const Devices: React.FC<DevicesProps> = ({ selectedDevice }) => {
       >
         <div>
           <h2 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
-            Device Diagnostics &amp; Channel Mapping Editor
+            Channel mapping
           </h2>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
             Configure hardware slot assignments (CH01–CH05) with optimistic version locking and audit logging.
@@ -383,7 +383,7 @@ export const Devices: React.FC<DevicesProps> = ({ selectedDevice }) => {
             Hardware Channel Mappings (CH01–CH05)
           </h3>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-            Assign physical ESP32 telemetry keys to operational UI slots. Unmapped channels are preserved in raw storage.
+            Set the display slot and name for each MQTT channel.
           </p>
         </div>
 

@@ -9,6 +9,7 @@ export type CanonicalRoute =
   | '/insights/reports'
   | '/alerts'
   | '/manage'
+  | '/manage/accounts'
   | '/manage/devices'
   | '/manage/diagnostics'
   | '/manage/audit'

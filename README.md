@@ -36,7 +36,7 @@ Reduced-motion preferences use a static presentation. A motion toggle lets visit
 
 ## Authentication
 
-The administrator signs in and uses **Settings ? Create device account** to choose a username, password and MQTT device ID. Each new account gets viewer access to that device. Existing enabled accounts can sign in with their existing credentials. See the [setup and deployment instructions](docs/DEVICE_ACCOUNTS.md).
+The administrator signs in and uses **Accounts & Devices ? Accounts** to choose a username, password and MQTT device ID. Each new account gets viewer access to that device. Existing enabled accounts can sign in with their existing credentials. See the [setup and deployment instructions](docs/DEVICE_ACCOUNTS.md).
 
 ## Architecture
 

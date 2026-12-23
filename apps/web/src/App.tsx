@@ -28,7 +28,7 @@ export const MainAppContent: React.FC = () => {
   const selectedDevice = user?.deviceId ?? requestedDevice;
 
   // Fetch real configured site devices from backend if available
-  const [configuredDevices, setConfiguredDevices] = useState<string[]>(['prototype1', 'prototype2']);
+  const [configuredDevices, setConfiguredDevices] = useState<string[]>(import.meta.env.DEV ? ['prototype1', 'prototype2'] : []);
   const [devicesLoaded, setDevicesLoaded] = useState(false);
 
   useEffect(() => {
@@ -151,13 +151,15 @@ export const MainAppContent: React.FC = () => {
         ? 'diagnostics'
         : canonicalPath.endsWith('/audit')
           ? 'audit'
-          : 'devices';
+          : canonicalPath.endsWith('/accounts') ? 'accounts' : 'devices';
 
       return (
         <Manage
           telemetry={telemetry}
           selectedDevice={selectedDevice}
           activeSubTab={subTab}
+          devices={configuredDevices}
+          onAccountCreated={deviceId => setConfiguredDevices(list => list.includes(deviceId) ? list : [...list, deviceId])}
           onNavigateSubTab={(tab) => navigate(`/manage/${tab}`)}
           onNavigate={navigate}
         />

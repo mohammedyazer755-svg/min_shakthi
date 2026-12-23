@@ -15,7 +15,6 @@ import {
   Building2,
   Search,
   Zap,
-  FileText,
   Leaf,
   type LucideIcon,
 } from 'lucide-react';
@@ -153,8 +152,6 @@ export const AppShell: React.FC<AppShellProps> = ({
       { id: 'channels', label: 'Channels', route: '/channels', icon: Cpu },
       { id: 'insights-trends', label: 'Insights', route: '/insights/trends', icon: BarChart3 },
       { id: 'energy', label: 'Energy Usage', route: '/energy', icon: Zap },
-      { id: 'insights-history', label: 'History', route: '/insights/history', icon: History },
-      { id: 'insights-reports', label: 'Reports', route: '/insights/reports', icon: FileText },
       { id: 'alerts', label: 'Alerts', route: '/alerts', icon: Bell },
     ];
     for (const m of manageNavItems) {
@@ -219,8 +216,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   const isRouteActive = (route: string) => {
     if (route === '/overview') return normalizedActive === '/overview';
     if (route === '/insights/trends') {
-      return normalizedActive === '/insights' || normalizedActive === '/insights/trends';
+      return normalizedActive.startsWith('/insights/');
     }
+    if (route === '/manage/accounts') return normalizedActive.startsWith('/manage/');
     return normalizedActive === route || normalizedActive.startsWith(`${route}/`);
   };
 

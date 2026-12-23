@@ -2,7 +2,7 @@
 
 ## Create a device account
 
-1. Sign in as an administrator and open **Settings ? Create device account**.
+1. Sign in as an administrator and open **Accounts & Devices ? Accounts**.
 2. Enter the username, a password of at least 12 characters and the exact MQTT device ID, for example `prototype2`.
 3. For a new device, enter the exact published channel IDs separated by commas, in display order. For an existing device, leave the channel field blank.
 4. Share the credentials privately. The viewer sees the assigned device only. The MQTT worker uses the configured broker and topic for every device and loads new mappings as it refreshes its configuration.

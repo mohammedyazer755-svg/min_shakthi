@@ -1,21 +1,28 @@
 import React from 'react';
-import { Server, Radio, ShieldAlert, History as AuditIcon, ArrowLeft } from 'lucide-react';
+import { Server, Radio, ShieldAlert, History as AuditIcon, ArrowLeft, Users } from 'lucide-react';
 import { Devices } from './Devices';
 import { RealTime } from './RealTime';
-import { Settings } from './Settings';
+import { AuditLog } from './AuditLog';
+import { DeviceAccounts } from '../components/Auth/DeviceAccounts';
 import type { useLiveTelemetry } from '../live/useLiveTelemetry';
 import { useAuth } from '../auth/AuthContext';
 
+type ManageTab = 'accounts' | 'devices' | 'diagnostics' | 'audit';
+
 export interface ManageProps {
+  devices?: string[];
+  onAccountCreated?: (deviceId: string) => void;
   telemetry: ReturnType<typeof useLiveTelemetry>;
   selectedDevice?: string;
-  activeSubTab?: 'devices' | 'diagnostics' | 'audit';
-  onNavigateSubTab?: (tab: 'devices' | 'diagnostics' | 'audit') => void;
+  activeSubTab?: ManageTab;
+  onNavigateSubTab?: (tab: ManageTab) => void;
   onNavigate?: (route: string) => void;
 }
 
 export const Manage: React.FC<ManageProps> = ({
   telemetry,
+  devices = [],
+  onAccountCreated,
   selectedDevice = 'prototype1',
   activeSubTab = 'devices',
   onNavigateSubTab,
@@ -29,7 +36,7 @@ export const Manage: React.FC<ManageProps> = ({
   const role = user?.role || (isWorkspacePreview ? 'admin' : undefined);
 
   // Access validation:
-  // Admin: can access devices, diagnostics, audit
+  // Admin: can access accounts, devices, diagnostics, audit
   // Operator: can access diagnostics only
   // Viewer: cannot access manage area
   const isDenied = !role || role === 'viewer' || (role === 'operator' && activeSubTab !== 'diagnostics');
@@ -93,21 +100,21 @@ export const Manage: React.FC<ManageProps> = ({
 
   const tabs = role === 'admin'
     ? [
-        { id: 'devices' as const, label: 'Devices & Channel Mapping', icon: Server },
-        { id: 'diagnostics' as const, label: 'Live Diagnostics', icon: Radio },
-        { id: 'audit' as const, label: 'Security & Audit Logs', icon: AuditIcon },
+        { id: 'accounts' as const, label: 'Accounts', icon: Users },
+        { id: 'devices' as const, label: 'Devices', icon: Server },
+        { id: 'diagnostics' as const, label: 'Diagnostics', icon: Radio },
+        { id: 'audit' as const, label: 'Audit log', icon: AuditIcon },
       ]
     : [
-        { id: 'diagnostics' as const, label: 'Live Diagnostics', icon: Radio },
+        { id: 'diagnostics' as const, label: 'Diagnostics', icon: Radio },
       ];
 
   return (
     <div className="space-y-6">
       {/* Sub-navigation Tab Bar */}
-      <div
-        className="flex items-center gap-1 border-b pb-1"
+      {tabs.length > 1 && <nav
+        className="flex flex-wrap items-center gap-1 border-b pb-1"
         style={{ borderColor: 'var(--border)' }}
-        role="tablist"
         aria-label="Administrative Tasks Sub-navigation"
       >
         {tabs.map((tab) => {
@@ -116,8 +123,7 @@ export const Manage: React.FC<ManageProps> = ({
           return (
             <button
               key={tab.id}
-              role="tab"
-              aria-selected={isActive}
+              aria-current={isActive ? 'page' : undefined}
               type="button"
               onClick={() => onNavigateSubTab?.(tab.id)}
               className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold motion-interactive relative"
@@ -139,10 +145,11 @@ export const Manage: React.FC<ManageProps> = ({
             </button>
           );
         })}
-      </div>
+      </nav>}
 
       {/* Active SubTab View */}
       <div key={activeSubTab} className="motion-page-enter">
+        {activeSubTab === 'accounts' && <DeviceAccounts devices={devices} onCreated={onAccountCreated} />}
         {activeSubTab === 'devices' && (
           <Devices telemetry={telemetry} selectedDevice={selectedDevice} />
         )}
@@ -150,7 +157,7 @@ export const Manage: React.FC<ManageProps> = ({
           <RealTime telemetry={telemetry} selectedDevice={selectedDevice} />
         )}
         {activeSubTab === 'audit' && (
-          <Settings />
+          <AuditLog />
         )}
       </div>
     </div>

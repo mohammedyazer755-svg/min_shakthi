@@ -3,11 +3,9 @@ import { Button } from '../components';
 import { useAuth } from '../auth/AuthContext';
 import { useReducedMotion, type AnimationPreference } from '../motion';
 import { API_BASE } from '../api';
-import { DeviceAccounts } from '../components/Auth/DeviceAccounts';
 import {
   Settings as SettingsIcon,
   User,
-  Shield,
   Save,
   Trash2,
   Plus,
@@ -15,13 +13,6 @@ import {
   LogOut,
 } from 'lucide-react';
 import type { AlertRule } from '@minsakthi/contracts';
-
-interface AuditLogEntry {
-  id: string;
-  action: string;
-  target: string;
-  at: string;
-}
 
 const lightSurface: React.CSSProperties = {
   background: 'var(--surface)',
@@ -73,9 +64,6 @@ export const Settings: React.FC<{ devices?: string[] }> = ({ devices = [] }) => 
   const [newDebounceMs, setNewDebounceMs] = useState<number>(3000);
   const [newSeverity, setNewSeverity] = useState<'critical' | 'warning' | 'info'>('critical');
 
-  // Audit Logs
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-
   const fetchSettingsData = useCallback(async () => {
     if (!accessToken || !user) return;
 
@@ -109,20 +97,6 @@ export const Settings: React.FC<{ devices?: string[] }> = ({ devices = [] }) => 
       setLoadingRules(false);
     }
 
-    // Load audit logs if admin
-    if (user.role === 'admin') {
-      try {
-        const res = await fetch(`${API_BASE}/api/v1/users/sites/${user.siteId}/audit-logs?limit=10`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setAuditLogs(data.logs || []);
-        }
-      } catch {
-        // Ignored
-      }
-    }
   }, [accessToken, user]);
 
   useEffect(() => {
@@ -245,7 +219,6 @@ export const Settings: React.FC<{ devices?: string[] }> = ({ devices = [] }) => 
         </Button>
       </div>
 
-      {isAdmin && <DeviceAccounts />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Account Profile & Preferences */}
@@ -571,57 +544,7 @@ export const Settings: React.FC<{ devices?: string[] }> = ({ devices = [] }) => 
             </div>
           </div>
 
-          {/* Audit Log Card (Admin Only) */}
-          {isAdmin && (
-            <div style={{ ...lightSurface, overflow: 'hidden' }}>
-              <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div>
-                  <h3 style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                    Administrative Configuration Audit Trail
-                  </h3>
-                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Immutable history of mapping revisions, rule changes, and alert acknowledgements.
-                  </p>
-                </div>
-                <Shield style={{ width: 16, height: 16, color: 'var(--accent)' }} />
-              </div>
 
-              <div className="overflow-x-auto">
-                <table style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--border-strong)', background: 'var(--surface-raised, #F0F1EC)' }}>
-                      <th style={thStyle}>Timestamp</th>
-                      <th style={thStyle}>Action</th>
-                      <th style={thStyle}>Target</th>
-                    </tr>
-                  </thead>
-                  <tbody style={{ fontFamily: 'monospace' }}>
-                    {auditLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                          No administrative actions recorded in current session.
-                        </td>
-                      </tr>
-                    ) : (
-                      auditLogs.map((l) => (
-                        <tr key={l.id} style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-primary)' }}>
-                          <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>
-                            {new Date(l.at).toLocaleString()}
-                          </td>
-                          <td style={{ padding: '10px 12px', fontWeight: 600 }}>
-                            {l.action}
-                          </td>
-                          <td style={{ padding: '10px 12px', color: 'var(--accent-text)' }}>
-                            {l.target}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

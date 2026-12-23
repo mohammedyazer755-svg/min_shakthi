@@ -48,9 +48,9 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
 
 export const MANAGE_NAV_ITEMS: NavItemConfig[] = [
   {
-    id: 'manage-devices',
-    label: 'Devices & Mappings',
-    route: '/manage/devices',
+    id: 'manage-accounts',
+    label: 'Accounts & Devices',
+    route: '/manage/accounts',
     iconName: 'Server',
     roles: ['admin'],
   },
@@ -59,15 +59,9 @@ export const MANAGE_NAV_ITEMS: NavItemConfig[] = [
     label: 'Diagnostics',
     route: '/manage/diagnostics',
     iconName: 'Radio',
-    roles: ['operator', 'admin'],
+    roles: ['operator'],
   },
-  {
-    id: 'manage-audit',
-    label: 'Audit Log',
-    route: '/manage/audit',
-    iconName: 'History',
-    roles: ['admin'],
-  },
+
 ];
 
 /**
@@ -100,7 +94,7 @@ export function normalizeRoute(path: string): string {
     case '/insights':
       return '/insights/trends';
     case '/manage':
-      return '/manage/devices';
+      return '/manage/accounts';
     case '/consumption':
     case '/billing':
     case '/insights/energy':
@@ -118,7 +112,7 @@ export function normalizeRoute(path: string): string {
 export function getRequiredRoleForRoute(path: string): UserRole | null {
   const norm = normalizeRoute(path);
 
-  if (norm.startsWith('/manage/devices') || norm.startsWith('/manage/audit') || norm.startsWith('/manage/rules')) {
+  if (norm.startsWith('/manage/accounts') || norm.startsWith('/manage/devices') || norm.startsWith('/manage/audit') || norm.startsWith('/manage/rules')) {
     return 'admin';
   }
 
